@@ -18,6 +18,8 @@ extern bool usbDebug;
 uint8_t modeUnusedExitSec = MODE_UNUSED_EXIT_DEFAULT;
 uint8_t deepSleepMin = 0;
 uint8_t wifiPulse = WIFI_PULSE_DEFAULT;
+uint8_t webPage = 0;
+String ntpServer;
 
 bool wifiPulseValid(uint8_t m) {
   return m <= WIFI_PULSE_NEVER;
@@ -36,7 +38,7 @@ bool slipTimeoutValid(uint8_t m) {
 }
 
 bool sasdTimeoutValid(uint8_t m) {
-  return m == 3 || m == 5 || m == 10 || m == 15;
+  return m == 1 || m == 2 || m == 3 || m == 5 || m == 10 || m == 15;
 }
 
 void writeSettings() {
@@ -62,6 +64,8 @@ void writeSettings() {
   EEPROM.write(MODE_UNUSED_EXIT_ADDRESS, modeUnusedExitSec);
   EEPROM.write(DEEP_SLEEP_ADDRESS, deepSleepMin);
   EEPROM.write(WIFI_PULSE_ADDRESS, wifiPulse + 1);
+  EEPROM.write(WEB_PAGE_ADDRESS, webPage);
+  setEEPROM(ntpServer, NTP_SERVER_ADDRESS, NTP_SERVER_MAX);
   EEPROM.write(MODE_AFTER_EXIT_ADDRESS, modeAfterExitSec);
   EEPROM.write(SLIP_TIMEOUT_ADDRESS, slipTimeoutMin);
   EEPROM.write(SASD_TIMEOUT_ADDRESS, sasdTimeoutMin);
@@ -114,6 +118,8 @@ void readSettings() {
   deepSleepMin = EEPROM.read(DEEP_SLEEP_ADDRESS);
   if (!deepSleepValid(deepSleepMin)) deepSleepMin = 0;
   { uint8_t v = EEPROM.read(WIFI_PULSE_ADDRESS); wifiPulse = (v >= 1 && wifiPulseValid(v - 1)) ? v - 1 : WIFI_PULSE_DEFAULT; }
+  webPage = EEPROM.read(WEB_PAGE_ADDRESS) == 1 ? 1 : 0;
+  ntpServer = (EEPROM.read(NTP_SERVER_ADDRESS) == 0xFF) ? "" : getEEPROM(NTP_SERVER_ADDRESS, NTP_SERVER_MAX);
   sasdDiskMode = EEPROM.read(SASD_DISK_ADDRESS);
   if (sasdDiskMode > SASD_DISK_VIRTUAL) sasdDiskMode = SASD_DISK_AUTO;
 }
@@ -149,6 +155,8 @@ void defaultEEPROM() {
   EEPROM.write(SASD_TIMEOUT_ADDRESS, SASD_TIMEOUT_DEFAULT);
   EEPROM.write(SASD_DISK_ADDRESS, SASD_DISK_AUTO);
   EEPROM.write(DEEP_SLEEP_ADDRESS, 0);
+  EEPROM.write(WEB_PAGE_ADDRESS, 0);       // the FTP mode's web page: off
+  setEEPROM("", NTP_SERVER_ADDRESS, NTP_SERVER_MAX);   // NTP server: blank = pool.ntp.org
 
   // SLIP Gateway defaults, through the named SLIP_*_ADDRESS constants (slip_mode.h), not literal offsets: an earlier version hardcoded 800-815 and silently wrote to the wrong, now unused place when
   // those constants were renumbered. Gateway IP: 192.168.7.1

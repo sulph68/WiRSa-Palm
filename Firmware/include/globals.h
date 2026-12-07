@@ -313,13 +313,18 @@
 #define BAUD_FORMAT_MARK           0xBA
 #define BAUD_FORMAT_MARK_5         0xB9
 
-// SASD timeout, minutes (3/5/10/15): SASD returns to the main menu after this long with nothing from the Palm. Past the end too; 0 (a freshly grown byte) or anything else reads as the default.
+// SASD timeout, minutes (1/2/3/5/10/15): SASD returns to the main menu after this long with nothing from the Palm. Past the end too; 0 (a freshly grown byte) or anything else reads as the default.
 #define SASD_TIMEOUT_ADDRESS       447
 
 // WiFi pulse (settings.h): the blue LED's idle behaviour, stored as mode + 1 so a freshly grown byte (0) reads as the default.
 #define WIFI_PULSE_ADDRESS         448
 
-#define LAST_ADDRESS    448
+// FTP mode's web page (settings.h, ftp_web.h): 0 off, 1 on. Past the end too; 0 (a freshly grown byte) is the default: off.
+#define WEB_PAGE_ADDRESS           449
+// NTP server for WiRSa's own clock (ntp_time.h), NTP_SERVER_MAX + 1 bytes; blank (a freshly grown area) = pool.ntp.org.
+#define NTP_SERVER_ADDRESS         450   // 64 bytes
+
+#define LAST_ADDRESS    513
 
 // Version. VERSIONB was bumped 1 -> 2 to force the one-time defaultEEPROM() after the layout change (the later server-port/telnet removal needed no bump of its own: an older, larger layout
 // gets the same reset). Bumped 2 -> 3 for the pinPolarity removal, which shifts every later address by one byte and so needs its own reset.

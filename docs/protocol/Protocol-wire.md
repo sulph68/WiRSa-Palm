@@ -158,7 +158,7 @@ while connected and idle; WiRSa takes it as presence and does not answer.
 
 HotSync, CalDAV and BitWarden share two rules (`mode_timer.h`): no session within the **unused** time of entering (default 45 s), or none starting within the **after
 session** time of the last one ending (default 15 s), and WiRSa returns to the main menu by itself; 0 = never. Mesh uses the same two times with the probe in 5.4. SLIP
-and SASD have their own silence timeouts (1, 2, 3 or 5 minutes, and 3, 5, 10 or 15). All are WiRSa settings (section 12, `CFG_SET`): a client must not assume the values.
+and SASD have their own silence timeouts (1, 2, 3 or 5 minutes, and 1, 2, 3, 5, 10 or 15). All are WiRSa settings (section 12, `CFG_SET`): a client must not assume the values.
 
 ### 5.6 Junk filter
 
@@ -183,7 +183,7 @@ every relay, present or future, follows. **Status: in use.** All three relays us
 | `0x20`-`0x6F` | **Relay window** (80 types), see 6.2 | see 6.3 | see 6.3 |
 | `0x70`-`0x7F` | **Reserved.** `0x70`-`0x74` are the key exchange (section 4); both sides treat the whole `0x70`-`0x7F` as key-exchange types (`isKex`, `RP_IS_KEX`) and send them in plaintext, so a relay never uses any of them | 5 | 11 |
 | `0x80`-`0xFF` | the encrypted forms of `0x00`-`0x7F`; never types | | |
-| after a `0x16` lead byte | **WiRSaCtl**, its own namespace (section 12): requests `0x40`-`0x4E`, `ERR` `0x5F`, replies `0x60`-`0x6E` (request + `0x20`). The lead byte tells it from a relay frame (`palmCtlModeHook`), so it may overlap the window | 31 | |
+| after a `0x16` lead byte | **WiRSaCtl**, its own namespace (section 12): requests `0x40`-`0x4F`, `ERR` `0x5F`, replies `0x60`-`0x6F` (request + `0x20`). The lead byte tells it from a relay frame (`palmCtlModeHook`), so it may overlap the window | 31 | |
 
 ### 6.2 Rules
 
@@ -240,6 +240,10 @@ Values are in `Firmware/include/relay_timing.h`, with the reason for each.
 | Mesh `NEWS` repeat | every 3 s until the Palm has synced |
 | Key exchange: wait for KEX_OK / attempts | 20 s / 3 |
 | Exit timers, unused / after session | 45 s / 15 s (settable) |
+| PalmShare `SHARE` from the Palm while idle | every 200 ms; reply wait 1 s, 3 tries with the same `seq` and `result` |
+| PalmShare lease (`/Palm` shows the databases) | 3 s since the last `SHARE` |
+| PalmShare listing cache / a job with no progress | 5 s / fails after 10 s |
+| TIME: WiRSa's NTP wait / its time counts as fresh | 5 s / 2 h since the last sync (SNTP refreshes hourly) |
 
 ## 9. Mesh Relay
 
@@ -410,27 +414,27 @@ Notes (`bitwarden_sync.cpp`):
 ## 12. Palm control (WiRSaCtl)
 
 The commands of WiRSaCtl and of the apps that use its link (`apps/lib/wirsactl.c`). Every frame carries the lead byte `0x16` (section 7). A request is `0x40`-`0x4F`; the reply has the request's type + `0x20`; `ERR` (`0x5F`) can
-answer any request. `ERR` body: `code u8, text str`; codes 1 no WiFi, 2 no SD card, 3 mode not built, 4 not a mode, 5 busy, 6 bad request, 7 failed.
+answer any request. `ERR` body: `code u8, text str`; codes 1 no WiFi, 2 no SD card, 3 mode not built, 4 not a mode, 5 busy, 6 bad request, 7 failed, 8 FTP is stopped (a `SHARE` while the FTP server is not running).
 
 Names: the firmware calls the four longer ones `CTL_SECRETS`, `CTL_ENTER`, `CTL_EXIT` and `CTL_FACTORY`, the Palm's `wirsactl.h` `wctlTypeSecrets`, `wctlTypeEnter`, `wctlTypeExit`, `wctlTypeFactory`; the numbers are the same.
 
 | Type | Name | Request body | Reply body | What it does |
 |---|---|---|---|---|
-| `0x40` | PING | `nonce u32` | `nonce u32, proto u8 (1), firmware str, flags u16, mode u8, menuBaud u32` | Is WiRSa there; which mode (`'M'` for the main menu, else the mode's letter); where the menu listens. `flags`: 0x0001 screenless, 0x0002 FTP, 0x0004 HotSync, 0x0008 SASD, 0x0010 SLIP, 0x0020 BitWarden, 0x0040 CalDAV, 0x0080 SPEED supported, 0x0100 Mesh (the modes that are built) |
-| `0x41` | STATUS | - | `mode u8, wifi u8, ssid str, rssi i8, ip str, sd u8, ftp u8, ftpClients u8 (always 0), uptime u32 (s), batteryPresent u8, batteryMv u16, batteryPercent u8, sdText str, sasdDisk u8` | `wifi`: 0 not set up, 1 connecting, 2 connected, 3 gave up. `sd`: 0 unknown, 1 present, 2 none, 3 the virtual card is the SASD disk. The fields after `uptime` were appended later |
-| `0x42` | WIFI_SCAN | - | `n u8 (16 at most), n x (ssid str, rssi i8, open u8)` | Lists the WiFi networks; takes a few seconds |
+| `0x40` | PING | `nonce u32` | `nonce u32, proto u8 (1), firmware str, flags u16, mode u8, menuBaud u32` | Is WiRSa there; which mode (`'M'` for the main menu, else the mode's letter); where the menu listens. `flags`: 0x0001 screenless, 0x0002 FTP, 0x0004 HotSync, 0x0008 SASD, 0x0010 SLIP, 0x0020 BitWarden, 0x0040 CalDAV, 0x0080 SPEED supported, 0x0100 Mesh (the modes that are built), 0x0200 SHARE (`FTP` takes op 2 and 3, 12.1), 0x0400 the FTP mode's web page is built, 0x0800 TIME (`SYSINFO` takes op 1, 12.2), 0x1000 WiFi power (`WIFI_SCAN` takes op 1 and 2) |
+| `0x41` | STATUS | - | `mode u8, wifi u8, ssid str, rssi i8, ip str, sd u8, ftp u8, ftpClients u8 (always 0), uptime u32 (s), batteryPresent u8, batteryMv u16, batteryPercent u8, sdText str, sasdDisk u8, web u8, share u8` | `wifi`: 0 not set up, 1 connecting, 2 connected, 3 gave up, 4 turned off (`WIFI_SCAN` op 1). `sd`: 0 unknown, 1 present, 2 none, 3 the virtual card is the SASD disk. The fields after `uptime` were appended later; `utc u32` / `ntpAge u32` (after `share`): WiRSa's clock (UTC seconds since 1970, 0 = not synced) and the seconds since its last NTP sync (`0xFFFFFFFF` = never); `web` 1 = the FTP mode's web page runs, `share` 1 = a Palm shares (WiRSaCtl's Palm share) |
+| `0x42` | WIFI_SCAN | `op u8` (optional: none or 0 scan, 1 WiFi off, 2 WiFi on) | scan: `n u8 (16 at most), n x (ssid str, rssi i8, open u8)`; op 1 and 2: `ok u8` | Lists the WiFi networks; takes a few seconds. Op 1 stops the FTP server (and a Palm's share), turns the radio off and stops reconnecting; op 2 turns it back on and reconnects (nothing if it is on). Off is not saved: WiRSa starts with WiFi on after any restart or deep-sleep wake, and a connect from WiRSa's own WiFi Setup or Retry WiFi turns it on too. Flag 0x1000; an older firmware ignores the op and scans |
 | `0x43` | WIFI_SET | **encrypted** `ssid str, password str` | **encrypted** `ok u8` | Tests the network and saves it if it connects (SSID 1-32 bytes, password up to 63) |
 | `0x44` | CFG_GET | - | see below | Reads WiRSa's settings |
 | `0x45` | CFG_SET | see below | `ok u8` | Writes them in one frame; a changed baud applies after the reply |
 | `0x46` | SECRETS_SET | **encrypted** `ftpPassword str, apPassword str` | **encrypted** `ok u8` | Sets the FTP and access-point passwords (empty = unchanged) |
-| `0x47` | FTP | `start u8` | `ok u8` | Starts or stops the FTP server |
+| `0x47` | FTP | `op u8` (0 stop, 1 start; 2 SHARE, 3 UNSHARE: 12.1) | `ok u8` (op 2: `ok u8, job u8, seq u16, ...`, 12.1) | Starts or stops the FTP server; op 2 and 3 are PalmShare's share session. Start while WiFi is turned off: ERR 1 "WiFi is off" |
 | `0x48` | ENTER_MODE | `letter u8` (a flags byte after it is ignored) | `ok u8` | Starts a mode by its letter: `H` HotSync, `D` SASD, `S` SLIP, `B` BitWarden, `A` CalDAV, `T` Mesh. ERR for no WiFi, no SD card, not built, not a mode. The mode then leaves on the Exit Timers |
 | `0x49` | EXIT_MODE | `"EXIT"` | `ok u8` | Leaves the running mode (7). At the main menu it only answers |
 | `0x4A` | REBOOT | - | `ok u8` | Replies, then restarts |
 | `0x4B` | FACTORY_RESET | `"RESET"` (5 bytes) | `ok u8` | Replies, resets all settings, restarts |
 | `0x4C` | SPEED | `baud u32` | `ok u8, baud u32` | Sets the rate the menu uses: the fastest of 9600, 14400, 19200, 28800, 38400, 57600, 115200 not above the request. The reply goes out at the old rate |
 | `0x4D` | LOG | `op u8 (0 read, 1 clear), offset u32` | `total u32, offset u32, n u16, n bytes` | A page (480 bytes at most) of WiRSa's session log, oldest first. Main menu only |
-| `0x4E` | SYSINFO | `op u8 (unused), offset u32` | `total u32, offset u32, n u16, n bytes` | WiRSa's system page as text, same page shape as LOG. Main menu only |
+| `0x4E` | SYSINFO | `op u8 (0 page, 1 TIME), offset u32`; op 1 adds `server str, force u8` | op 0: `total u32, offset u32, n u16, n bytes`; op 1: `ok u8, synced u8, utc u32, age u32` | op 0: WiRSa's system page as text, same page shape as LOG. Main menu only. op 1 (12.2): WiRSa's NTP time |
 | `0x4F` | FORMAT_SD | `"FORMAT"` (6 bytes), `copy u8` | `ok u8, fat u8, copied u8, total u8, note str` | Erases the SD card: one partition, FAT16 up to 2 GB, FAT32 above (`fat` 16 or 32). With `copy` 1 it then copies every file in the virtual card's `/PALM/PROGRAMS/SASD` to the same folder on the card, reading each back: `copied` of `total` (0 = the virtual card has no such folder); `note` is "" or why the copy failed. ERR 5 while the FTP server runs, 2 no SD card, 7 format failed. Blocks until done: the Palm waits up to 240 s |
 | `0x5F` | ERR | - | `code u8, text str` | A request could not be done |
 
@@ -445,11 +449,60 @@ Notes (`palm_ctl.cpp`):
 - **Passwords** are never returned: `CFG_GET` has only the two `passSet` bits.
 
 `CFG_GET` reply: `baud u8, logLevel u8, orientation u8, ftpUser str, apSsid str, slipIp[4], clientIp[4], subnet[4], dns[4], passSet u8`, then, appended later (an app stops reading where its shape ends):
-`unusedExitSec u8, afterExitSec u8, slipTimeoutMin u8, sasdDisk u8, deepSleepMin u8, sasdTimeoutMin u8, wifiPulse u8`. `baud` is the Palm link's rate number: 4 = 9600, 9 = 14400, 5 = 19200, 10 = 28800, 6 = 38400, 7 = 57600, 8 = 115200
+`unusedExitSec u8, afterExitSec u8, slipTimeoutMin u8, sasdDisk u8, deepSleepMin u8, sasdTimeoutMin u8, wifiPulse u8, webPage u8`. `baud` is the Palm link's rate number: 4 = 9600, 9 = 14400, 5 = 19200, 10 = 28800, 6 = 38400, 7 = 57600, 8 = 115200
 (a request with 0-3 becomes 9600). `logLevel`: 0 off, 1 info, 2 warn, 3 verbose. `orientation`: 0 normal, 1 flipped. `passSet`: bit 0 FTP password set, bit 1 AP password set.
 
 `CFG_SET` request: `baud u8, logLevel u8, orientation u8, ftpUser str, apSsid str`, 16 IP bytes (the same four addresses; `passSet` is not sent), then the same appended tail, each field present only if the body goes on.
-Valid values: `slipTimeoutMin` 1, 2, 3 or 5; `sasdDisk` 0 auto, 1 SD card, 2 virtual card; `deepSleepMin` 0, 1, 3, 5 or 15; `sasdTimeoutMin` 3, 5, 10 or 15; `wifiPulse` 0 always on, 1 every 15 s, 2 every 30 s, 3 every minute, 4 never (the blue LED, `README-Palm.md` "Status LED") (an invalid value is ignored). A body shorter than the fixed part gets ERR bad request.
+Valid values: `slipTimeoutMin` 1, 2, 3 or 5; `sasdDisk` 0 auto, 1 SD card, 2 virtual card; `deepSleepMin` 0, 1, 3, 5 or 15; `sasdTimeoutMin` 1, 2, 3, 5, 10 or 15; `wifiPulse` 0 always on, 1 every 15 s, 2 every 30 s, 3 every minute, 4 never (the blue LED, `README-Palm.md` "Status LED"); `webPage` 0 off, 1 on (the FTP mode's web page; 1 is ignored while no FTP password is set, since the page's login is the FTP login) (an invalid value is ignored). A body shorter than the fixed part gets ERR bad request.
+
+### 12.1 PalmShare: the share session on `FTP`
+
+The Palm share (palmos_sdk `apps/PalmShare.md`; the Palm side is WiRSaCtl's `Share.c`) shows the Palm's RAM databases as the `/Palm`
+folder of the FTP mode (FTP server and web page). WiRSaCtl shares while it is open, the FTP server runs and its Setup > FTP Setup >
+Share has Upload or Dnload ticked. It uses the control link only: `FTP` with `op` 2 (SHARE) and 3 (UNSHARE), sent only to a WiRSa whose PING has flag `0x0200`
+(an older firmware takes any non-zero `op` as "start"). The `op` 0 / 1 exchange is unchanged.
+
+The Palm asks, WiRSa answers. The Palm sends SHARE every 200 ms while idle and back to back during a job; each reply hands it the
+next job. `/Palm` shows the databases while a SHARE came within 3 s (the lease); UNSHARE ends it at once, as does stopping FTP.
+
+| | Body |
+|---|---|
+| SHARE request | `op u8 (2), seq u16, result u8`, then the result's fields (below) |
+| SHARE reply (`0x67`) | `ok u8 (1), job u8, seq u16`, then the job's arguments (below) |
+| UNSHARE request / reply | `op u8 (3)` / `ok u8` |
+| refusals | `ERR` 8 FTP is stopped; `ERR` 5 busy (WiRSa is in a mode, or a transfer runs and the request is not PING, STATUS or SHARE/UNSHARE); `ERR` 6 a short body |
+
+`seq` numbers the jobs: each reply that hands out a job (or the next step of one) carries a new `seq`; the Palm answers with that `seq`
+and its result, and sends the last `seq` it saw with `result` 0 while idle. A request that repeats the previous one (the same `seq`
+and a result already taken, or the `seq` before the current one) gets the previous reply again and is not taken twice. A SHARE after
+the lease ran out starts a new session: an outstanding job of an old one is forgotten.
+
+| `job` | Reply arguments (WiRSa -> Palm) | Result in the next request (Palm -> WiRSa) |
+|---|---|---|
+| 0 none | - | `result 0` |
+| 1 LIST | `page u8` | `result 1, flags u8, n u8, n x (name str, attr u16, type u32, creator u32, modified u32, size u32), more u8`. `flags`: 2 upload allowed, 4 download allowed (the Palm's share settings; 1 is unused). 18 entries per page; WiRSa hands out `job 1` with the next `page` until `more` is 0 |
+| 2 GET | `name str, isRes u8, offset u32` | `result 2, offset u32, last u8, n u16, n bytes` (960 at most); WiRSa hands out `job 2` with the next offset until `last` |
+| 3 PUT | `offset u32, last u8, n u16, n bytes` (960 at most) | `result 3, offset u32, done u8`: `done` 0 asks for the bytes from `offset`; `done` 1 = installed (`offset` = the bytes taken). The Palm keeps a database of the same name until the new one is installed and restores it on a failure (Palm side only, no wire change) |
+| 4 DEL | `name str, isRes u8` | `result 4` |
+| any | - | `result 0xFF, code u8, text str`: the job failed. Codes 1 not found, 2 in use or in ROM, 3 no memory, 4 bad file, 5 cancelled, 6 permission denied |
+
+`name` is the database name (Palm Latin, as every `str`); `size` is the exact size of its `.pdb`/`.prc` file. The largest bodies are 971
+bytes (a GET result, a PUT reply), under the control link's 1024.
+
+### 12.2 TIME: WiRSa's NTP clock (`SYSINFO` op 1)
+
+WiRSa keeps its own clock from NTP (`ntp_time.cpp`): it syncs every time WiFi connects, from its saved server (blank =
+`pool.ntp.org`), SNTP refreshes it about hourly, and it keeps the last sync across deep sleep. No WiFi: no NTP; WiFi without internet:
+no answer, the clock stays as it is. WiRSaCtl (its `Time.c`) sets the Palm's clock from it, only on a WiRSa whose PING has flag
+`0x0800` (an older firmware takes any `op` as a page request).
+
+- Request: `op u8 (1), offset u32 (unused, 0), server str (saved by WiRSa when it differs; empty = keep), force u8`.
+- WiRSa syncs first when `force` is set, it never synced, the server changed, or its last sync is over 2 h old; it waits up to 5 s.
+- Reply (`0x6E`): `ok u8 (1), synced u8, utc u32, age u32`. `synced` 1 = `utc` (UTC seconds since 1970) is fresh: the sync just made
+  succeeded, or none was needed (last sync under 2 h old). 0 = no fresh time (no answer from the server): the Palm keeps its clock.
+- `ERR` 1 no WiFi; `ERR` 6 a short body.
+- The Palm converts UTC with its own time zone and daylight saving; past 2031 it rebases the year as EraNTP does (and publishes the
+  real date to X-Y2K35 when it is active).
 
 ## 13. Writing a client, and writing a relay
 

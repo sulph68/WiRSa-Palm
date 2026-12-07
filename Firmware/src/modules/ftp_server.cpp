@@ -11,6 +11,8 @@
 #include "sd_mount.h"
 #include "vdisk.h"
 #include "vdfs.h"
+#include "ftp_palm.h"
+#include "ftp_web.h"
 
 // STORAGE_TYPE, FTP_MAX_SESSIONS and FTP_SERVER_DEBUG are set in the vendored library's FtpServerKey.h (the config header it ships for this), NOT with a #define in this file. This file and the
 // library's FtpServer.cpp (its own #include <FtpServer.h>, a SEPARATE translation unit) are preprocessed separately: a #define only here is invisible to that one and FtpServer.cpp's compiled members
@@ -130,12 +132,15 @@ void ftpServerStart(bool apMode) {
   SerialPrintLn(ftpServerApMode ? "FTP server started (AP mode)." : "FTP server started.");
   LOGI("FTP: server started (%s), %s\r\n", ftpServerApMode ? "AP mode" : "WiFi",
        (ftpServerApMode ? WiFi.softAPIP() : WiFi.localIP()).toString().c_str());
+  ftpWebApply();   // the web page, if it is on (ftp_web.h)
 }
 
 void ftpServerStop() {
   if (!ftpServerRunning) return;
+  ftpWebStop();
   ftpSrv.end();
   ftpServerRunning = false;
+  palmShareFtpStopped();   // a Palm's share ends with it (ftp_palm.h)
   if (ftpVirtualMounted) { vdfsUnmount(); ftpVirtualMounted = false; }
   SerialPrintLn("FTP server stopped.");
   LOGI("FTP: server stopped - %lu file(s) received, %lu sent, %lu failed, %lu KB\r\n", (unsigned long) ftpSessRecv,
@@ -149,5 +154,7 @@ void ftpServerStop() {
 }
 
 void ftpServerPump() {
-  if (ftpServerRunning) ftpSrv.handleFTP();
+  if (!ftpServerRunning) return;
+  ftpSrv.handleFTP();
+  ftpWebPump();
 }

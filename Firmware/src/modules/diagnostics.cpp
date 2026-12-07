@@ -2,6 +2,8 @@
 
 #include "Arduino.h"
 #include "diagnostics.h"
+#include "ntp_time.h"
+#include <time.h>
 #include "globals.h"
 #include "palm_ctl.h"   // menuKey()
 #include "display_menu.h"
@@ -88,9 +90,9 @@ void hexDumpByte(char direction, uint8_t byte) {
 // ---- Information screen (Utilities menu): a HotSync/BitWarden-style boxed header and a scrollable status area, reflowed into a line list sized for the OLED's status area. ----
 
 #if defined(BATTERY_PIN)
-#define INFO_MAX_LINES 15    // + the battery line
+#define INFO_MAX_LINES 16    // + the battery line
 #else
-#define INFO_MAX_LINES 14
+#define INFO_MAX_LINES 15
 #endif
 #define INFO_VISIBLE_LINES 4  // status area is 47px tall / 10px per row
 
@@ -114,6 +116,20 @@ static void infoBuildLines() {
   String up = days > 0 ? (String(days) + "d " + String(hours) + "h")
                         : (String(hours) + "h " + String(mins) + "m " + String(secs) + "s");
   infoLines[infoLineCount++] = "Up: " + up;
+  {   // WiRSa's own clock (ntp_time.h): UTC, and how long ago NTP set it
+    uint32_t utc = ntpTimeUtc();
+    if (utc) {
+      time_t t = (time_t) utc;
+      struct tm tm;
+      gmtime_r(&t, &tm);
+      char b[32];
+      uint32_t age = ntpTimeAgeSec() / 60;
+      snprintf(b, sizeof(b), "UTC %02d:%02d NTP %lum ago", tm.tm_hour, tm.tm_min, (unsigned long) age);   // "UTC 13:45 NTP 12m ago" = 21
+      infoLines[infoLineCount++] = b;
+    } else {
+      infoLines[infoLineCount++] = "UTC: not synced";
+    }
+  }
 #if defined(BATTERY_PIN)
   infoLines[infoLineCount++] = batteryInfoLine();
 #endif

@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WiRSa Files</title>
+<style>
+:root{--bg:#f4f3ee;--panel:#fff;--fg:#1f2421;--muted:#6b706b;--line:#dcdbd3;--accent:#2f6f4f;--accent-fg:#fff;--warn:#a33a2a;--hover:#ecebe4;--link:#1d5fb8}
+@media (prefers-color-scheme:dark){:root{--bg:#161917;--panel:#1f2321;--fg:#e6e7e3;--muted:#9a9f99;--line:#323733;--accent:#6fbf8f;--accent-fg:#0d1a12;--warn:#ef8a78;--hover:#272c29;--link:#8cc4ff}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+#crumbs{flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;overflow-wrap:anywhere}
+#crumbs a{color:var(--accent);text-decoration:none}
+main{max-width:900px;margin:0 auto;padding:16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+button,.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--panel);color:var(--fg);padding:6px 12px;border-radius:6px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+#drop{border:2px dashed var(--line);border-radius:8px;padding:10px;text-align:center;color:var(--muted);font-size:13px;margin-bottom:12px}
+#drop.over{border-color:var(--accent);color:var(--accent)}
+.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--hover)}
+td.name{white-space:normal;overflow-wrap:anywhere;width:100%}
+td.name a{color:var(--fg);text-decoration:none}
+td.name a.dir{font-weight:600}
+td.size{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+td.act{text-align:right}
+td.act a,td.act button{font-size:13px;padding:3px 8px;margin-left:4px}
+td.act a{color:var(--accent);text-decoration:none;border:1px solid var(--line);border-radius:6px;display:inline-block}
+#msg{min-height:1.5em;margin:0 2px 10px;font-size:14px}
+#msg.err{color:var(--warn)}
+a{color:var(--link)}
+button.armed{background:var(--warn);color:var(--panel);border-color:var(--warn)}
+textarea{width:100%;min-height:16em;font:15px/1.45 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--panel);color:var(--fg);box-sizing:border-box;margin-bottom:12px}
+select{font:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg)}
+td.title{white-space:normal;overflow-wrap:anywhere;width:100%}
+td.cat{color:var(--muted);font-size:13px}
+.ro{color:var(--muted);font-size:12px;margin-left:6px}
+.note{color:var(--muted);font-size:13px;margin:10px 2px}
+#pim{display:contents}
+tr.grp td{background:var(--hover);font-size:12px;font-weight:600;color:var(--muted);padding:5px 12px}
+.frm{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+.frm>label{color:var(--muted);font-size:13px;text-align:right}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.ctl>input[type=text],.ctl>textarea{flex:1;min-width:8em}
+.frm input[type=text],.frm input[type=date],.frm input[type=time],.frm textarea.small{font:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg)}
+.frm textarea.small{min-height:3.2em;margin:0;font-family:inherit}
+.frm .cb{display:inline-flex;gap:4px;align-items:center;font-size:13px;color:var(--muted)}
+.frm .kept{flex:1;color:var(--muted);font-size:13px;background:var(--hover);border-radius:6px;padding:6px 8px}
+.frm .addr{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:1;min-width:0}
+.frm .addr input{min-width:0}
+.frm button.x{padding:2px 8px;font-size:13px}
+@media (max-width:560px){.frm{grid-template-columns:minmax(0,1fr)}.frm>label{text-align:left;margin-top:4px}}
+</style>
+</head>
+<body>
+<header><h1>WiRSa Files</h1><div id="crumbs"></div></header>
+<main>
+<div class="bar">
+<button id="up" class="primary">Upload…</button>
+<button id="mk">New folder</button>
+<button id="re">Refresh</button>
+<span id="pim"></span>
+<input id="file" type="file" multiple hidden>
+</div>
+<div id="msg"></div>
+<div id="drop">Drop files here to upload them into this folder</div>
+<div class="wrap"><table><thead><tr><th>Name</th><th style="text-align:right">Size</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+<p class="note" id="note"></p>
+<section id="notes" hidden>
+<div class="bar"><button id="nnew" class="primary">New</button><button id="nback">Back to files</button><select id="nfilt" hidden><option value="up">Upcoming</option><option value="all">All</option></select></div>
+<div class="wrap" id="nlistw"><table><thead><tr><th id="nhead"></th><th></th><th id="ncath">Category</th><th></th></tr></thead><tbody id="nlist"></tbody></table></div>
+<p class="note" id="nfoot"></p>
+<div id="ned" hidden>
+<div class="frm" id="nform"></div>
+<textarea id="ntext" spellcheck="false"></textarea>
+<div class="bar"><button id="nsave" class="primary">Save</button><button id="ncancel">Cancel</button></div>
+</div>
+</section>
+</main>
+<script>
+var cwd="/",busy=false,$=function(i){return document.getElementById(i)};
+// location.origin never carries a user:password@ part: a page opened as http://user:pass@wirsa/ cannot fetch relative URLs.
+var O=location.origin;
+function enc(p){return encodeURIComponent(p)}
+function join(d,n){return(d=="/"?"":d)+"/"+n}
+function inPalm(){return cwd=="/Palm"||cwd.indexOf("/Palm/")==0}
+function size(n,d){if(d)return"";if(n<1024)return n+" B";if(n<1048576)return(n/1024).toFixed(1)+" KB";return(n/1048576).toFixed(1)+" MB"}
+function say(t,err){var m=$("msg");m.textContent=t||"";m.className=err?"err":""}
+function api(path,opt){return fetch(O+path,opt).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j})})}
+function crumbs(){var c=$("crumbs"),parts=cwd.split("/").filter(Boolean),p="";c.innerHTML="";var a=document.createElement("a");a.href="#";a.textContent="/";a.onclick=function(){go("/");return false};c.appendChild(a);parts.forEach(function(s,i){p+="/"+s;var q=p,e=document.createElement("a");e.href="#";e.textContent=s+(i<parts.length-1?"/":"");e.onclick=function(){go(q);return false};c.appendChild(e)})}
+function go(d){cwd=d;showNotes(false);crumbs();load()}
+function load(keep){var root=cwd=="/";$("up").disabled=root;$("mk").disabled=root||inPalm();$("drop").style.display=root?"none":"";
+$("note").textContent=inPalm()?"Palm: only .prc and .pdb files can be uploaded; deleting a file deletes that database from the Palm. Transfers run at about 8 KB/s.":"";
+if(!keep)say("Loading…");api("/api/ls?p="+enc(cwd)).then(function(j){if(!keep)say("");var tb=$("list");tb.innerHTML="";
+if(cwd!="/"){var tr=document.createElement("tr");tr.innerHTML='<td class="name"><a class="dir" href="#">..</a></td><td class="size"></td><td class="act"></td>';tr.querySelector("a").onclick=function(){go(cwd.slice(0,cwd.lastIndexOf("/"))||"/");return false};tb.appendChild(tr)}
+j.files.sort(function(a,b){return(b.dir-a.dir)||a.name.localeCompare(b.name)}).forEach(function(f){var tr=document.createElement("tr"),p=join(cwd,f.name);
+var td=document.createElement("td");td.className="name";var a=document.createElement("a");a.textContent=f.name+(f.dir?"/":"");
+if(f.dir){a.className="dir";a.href="#";a.onclick=function(){go(p);return false}}else{a.href=O+"/api/get?p="+enc(p);a.onclick=function(){dl(p,f.name);return false}}
+td.appendChild(a);tr.appendChild(td);var ts=document.createElement("td");ts.className="size";ts.textContent=size(f.size,f.dir)+(inPalm()&&!f.dir&&f.name.match(/\.(pdb|prc)$/i)?"":"");tr.appendChild(ts);
+var ta=document.createElement("td");ta.className="act";if(!f.dir){var dl=document.createElement("a");dl.textContent="Download";dl.href=O+"/api/get?p="+enc(p);dl.onclick=function(){dl2(p,f.name);return false};ta.appendChild(dl)}
+if(cwd!="/"){var rm=document.createElement("button");rm.textContent="Delete";rm.onclick=function(){del(p,f,rm)};ta.appendChild(rm)}
+tr.appendChild(ta);tb.appendChild(tr)});
+pimButtons(j.files);if(!j.files.length&&!keep)say("Folder empty.")}).catch(function(e){say(e.message,true)})}
+/* Downloads with progress: the WiRSa sends the size first (from the Palm too, chunk by chunk), then the file is saved. */
+function dl(p,name){if(busy)return;busy=true;var x=new XMLHttpRequest(),pf=inPalm()?" from the Palm":"";x.open("GET",O+"/api/get?p="+enc(p));x.responseType="blob";say("Downloading "+name+pf+"...");
+x.onprogress=function(e){say("Downloading "+name+pf+": "+(e.lengthComputable&&e.total?Math.round(100*e.loaded/e.total)+"%":size(e.loaded)))};
+x.onload=function(){busy=false;if(x.status!=200){x.response.text().then(function(t){var j={};try{j=JSON.parse(t)}catch(e){}say(j.error||("HTTP "+x.status),true)});return}
+var u=URL.createObjectURL(x.response),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove()},2000);say("Downloaded "+name+".")};
+x.onerror=function(){busy=false;say("Download of "+name+" failed.",true)};x.send()}
+var dl2=dl;
+/* Delete asks once: the button turns into "Confirm?" for 4 s; a second click within that time deletes. */
+function confirmed(b){if(b.classList.contains("armed")){clearTimeout(b._t);b.classList.remove("armed");b.textContent="Delete";return true}
+b.classList.add("armed");b.textContent="Confirm?";b._t=setTimeout(function(){b.classList.remove("armed");b.textContent="Delete"},4000);return false}
+function del(p,f,b){if(!confirmed(b))return;say("Deleting "+f.name+"…");api("/api/rm?p="+enc(p),{method:"POST"}).then(function(){say("Deleted "+f.name+".");load(true)}).catch(function(e){say(e.message,true)})}
+function upload(files){files=Array.prototype.slice.call(files);if(!files.length||busy||cwd=="/")return;busy=true;var done=0,fails=[];
+(function next(){if(!files.length){busy=false;say(done+" uploaded"+(fails.length?", failed: "+fails.join("; "):"."),fails.length>0);load(true);return}
+var f=files.shift(),fd=new FormData(),x=new XMLHttpRequest();fd.append("file",f,f.name);
+x.open("POST",O+"/api/put?p="+enc(join(cwd,f.name)));x.upload.onprogress=function(e){if(e.lengthComputable)say("Uploading "+f.name+": "+Math.round(100*e.loaded/e.total)+"%")};
+if(inPalm())x.upload.onload=function(){say("Sending "+f.name+" to device...")};
+/* To the Palm the reply streams "p done total" lines while it installs, then the JSON result on the last line. */
+x.onprogress=function(){var m=x.responseText.match(/p (\d+) (\d+)\n/g);if(m){var q=m[m.length-1].split(" ");say("Installing "+f.name+" on device: "+Math.round(100*q[1]/Math.max(1,q[2]))+"%")}};
+x.onload=function(){var l=x.responseText.trim().split("\n"),j={};try{j=JSON.parse(l[l.length-1])}catch(e){}if(x.status==200&&!j.error)done++;else fails.push(f.name+": "+(j.error||("HTTP "+x.status)));next()};
+x.onerror=function(){fails.push(f.name+": connection lost");next()};x.send(fd)})()}
+$("up").onclick=function(){$("file").click()};$("file").onchange=function(){upload(this.files);this.value=""};
+$("re").onclick=function(){load()};
+$("mk").onclick=function(){var row=document.createElement("tr");row.innerHTML='<td class="name" colspan="3"><input id="nf" placeholder="Folder name" style="font:inherit;padding:4px 6px;width:60%"> <button id="nfok" class="primary">Create</button> <button id="nfno">Cancel</button></td>';$("list").prepend(row);$("nf").focus();
+$("nfno").onclick=load;$("nfok").onclick=function(){var n=$("nf").value.trim();if(!n||n.indexOf("/")>=0){say("Folder name required, no /.",true);return}api("/api/mkdir?p="+enc(join(cwd,n)),{method:"POST"}).then(function(){say("Created "+n+".");load(true)}).catch(function(e){say(e.message,true)})}};
+var dz=$("drop");["dragenter","dragover"].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault();if(cwd!="/")dz.className="over"})});
+["dragleave","drop"].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault();dz.className=""})});
+document.addEventListener("drop",function(e){upload(e.dataTransfer.files)});
+/* ---- PIM editors: Datebook, Address, ToDo and Memos, the 35 suite and CryptoNote, edited here in the browser.
+   Each save is ONE change on a freshly fetched copy of the database, made only when that record is still byte for byte
+   what the form was built from; the copy is then uploaded and the Palm replaces the database (WiRSaCtl keeps the old one
+   until the new one is in, then has the app re-sort it). Records that are not shown (private, sealed by Sec35, encrypted,
+   or in a layout this page does not know) are copied through untouched, and so is every part of a record the form does
+   not edit (alarms, repeats, exceptions, unknown fields). ---- */
+var GR=[["Datebook",["Datebook","Datebook35"]],["Address",["Address","Address35"]],["ToDo",["ToDo","ToDo35"]],["Memos",["Memo","CryptoNote"]]];
+/* rom: a built-in app (always there); app: the app's own .prc, which makes its control appear even before it has a database */
+var K={Datebook:{f:"DatebookDB.pdb",rom:"Date Book"},Datebook35:{f:"Datebook35DB.pdb",w:1,app:"Datebook35.prc"},Address:{f:"AddressDB.pdb",rom:"Address"},Address35:{f:"Address35DB.pdb",app:"Address35.prc"},
+ToDo:{f:"ToDoDB.pdb",rom:"To Do"},ToDo35:{f:"ToDo35DB.pdb",w:1,app:"ToDo35.prc"},Memo:{f:"MemoDB.pdb",name:"Memos",rom:"Memo Pad"},CryptoNote:{f:"CryptoNoteDB.pdb",app:"CryptoNote.prc"}};
+var nk=null,db=null,PF=[],EXT={},F=null,cur=null,collect=null;
+function kn(k){return K[k].name||k}
+function pimButtons(files){var bar=$("pim");bar.innerHTML="";PF=files;if(!inPalm())return;
+GR.forEach(function(g){var ks=g[1].filter(function(k){return K[k].rom||files.some(function(f){return f.name==K[k].f||f.name==K[k].app})}),el;if(!ks.length)return;
+if(ks.length==1){el=mk("button",{textContent:kn(ks[0])});el.onclick=function(){openKind(ks[0])}}
+else{el=mk("select",{});mk("option",{value:"",textContent:g[0]},el);ks.forEach(function(k){mk("option",{value:k,textContent:kn(k)},el)});el.onchange=function(){var v=el.value;el.value="";if(v)openKind(v)}}
+bar.appendChild(el)})}
+function showNotes(on){["drop","note"].forEach(function(i){$(i).hidden=on});document.querySelector("main>.bar").hidden=on;document.querySelector("main>.wrap").hidden=on;$("notes").hidden=!on;if(!on){nk=null;db=null}}
+/* Palm text is Windows-1252: these are 0x80-0x9F (0 = undefined on the Palm) */
+var C12=[0x20AC,0,0x201A,0x192,0x201E,0x2026,0x2020,0x2021,0x2C6,0x2030,0x160,0x2039,0x152,0,0x17D,0,0,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,0x2DC,0x2122,0x161,0x203A,0x153,0,0x17E,0x178];
+function dec(b){var s="";for(var i=0;i<b.length;i++){var c=b[i];s+=String.fromCharCode(c>=0x80&&c<0xA0?(C12[c-0x80]||0xF700+c):c)}return s}
+function encT(s,raw){if(!raw)s=s.replace(/\r\n?/g,"\n");  /* raw: keep CR LF (vCal/vCard line ends) */
+var o=[];for(var i=0;i<s.length;i++){var c=s.charCodeAt(i),k;if(c==0)c=32;if(c<0x80||(c>=0xA0&&c<0x100))o.push(c);else if(c>=0xF780&&c<0xF7A0)o.push(c-0xF700);else{k=C12.indexOf(c);o.push(k>=0?0x80+k:63)}}return new Uint8Array(o)}
+function u16(b,o){return b[o]<<8|b[o+1]}
+function u32(b,o){return b[o]*16777216+(b[o+1]<<16)+(b[o+2]<<8)+b[o+3]}
+function pnow(){return Math.floor(Date.now()/1000)-new Date().getTimezoneOffset()*60+2082844800}   /* Palm seconds, local time */
+function parse(buf){var b=new Uint8Array(buf),n=u16(b,76),app=u32(b,52),sort=u32(b,56),recs=[],i,first;
+for(i=0;i<n;i++){var o=78+8*i;recs.push({off:u32(b,o),attr:b[o+4],uid:b[o+5]<<16|b[o+6]<<8|b[o+7]})}
+first=n?recs[0].off:b.length;for(i=0;i<n;i++)recs[i].data=b.slice(recs[i].off,i+1<n?recs[i+1].off:b.length);
+var cats=[];if(app)for(i=0;i<16;i++){var l=b.slice(app+2+16*i,app+18+16*i),z=l.indexOf(0);cats.push(dec(l.slice(0,z<0?16:z)))}
+return{hdr:b.slice(0,78),app:app?b.slice(app,sort||first):null,sort:sort?b.slice(sort,first):null,recs:recs,cats:cats,seed:u32(b,68)}}
+function build(d){var n=d.recs.length,head=78+8*n+2,al=d.app?d.app.length:0,sl=d.sort?d.sort.length:0,tot=head+al+sl,p;
+d.recs.forEach(function(r){tot+=r.data.length});var b=new Uint8Array(tot),v=new DataView(b.buffer);b.set(d.hdr);
+v.setUint32(40,pnow());v.setUint32(48,u32(d.hdr,48)+1);p=head;v.setUint32(52,al?p:0);p+=al;v.setUint32(56,sl?p:0);p+=sl;v.setUint32(68,d.seed);v.setUint16(76,n);v.setUint32(72,0);
+if(al)b.set(d.app,head);if(sl)b.set(d.sort,head+al);
+d.recs.forEach(function(r,i){var o=78+8*i;v.setUint32(o,p);b[o+4]=r.attr;b[o+5]=r.uid>>16&255;b[o+6]=r.uid>>8&255;b[o+7]=r.uid&255;b.set(r.data,p);p+=r.data.length});return b}
+/* bytes: cat([parts]) joins arrays/Uint8Arrays; zs(s) is s as Palm text + NUL; cs(d,p) reads a NUL-terminated string at p */
+function cat(a){var n=0,o=0;a.forEach(function(x){n+=x.length});var b=new Uint8Array(n);a.forEach(function(x){b.set(x,o);o+=x.length});return b}
+function zs(s){var e=encT(s),a=new Uint8Array(e.length+1);a.set(e);return a}
+function cs(d,p){var z=d.indexOf(0,p);if(z<0)throw 0;return{s:dec(d.slice(p,z)),n:z+1}}
+function oops(t){throw new Error(t)}
+/* dates: {y,m,d}; narrow = the ROM's 2 bytes (years 1904-2031), wide = the 35 suite's 4 (year-1904 u16, month, day);
+   all ones = none. Times: {h,m}, hours 0xFF = none. */
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function rdD(b,o,w){if(w){var y=u16(b,o);return y==0xFFFF?null:{y:y+1904,m:b[o+2],d:b[o+3]}}var v=u16(b,o);return v==0xFFFF?null:{y:(v>>9)+1904,m:v>>5&15,d:v&31}}
+function wrD(t,w){if(w)return t?[t.y-1904>>8,t.y-1904&255,t.m,t.d]:[255,255,0,0];var v=t?(t.y-1904<<9|t.m<<5|t.d):0xFFFF;return[v>>8,v&255]}
+function p2(n){return(n<10?"0":"")+n}
+function iso(t){return t?("000"+t.y).slice(-4)+"-"+p2(t.m)+"-"+p2(t.d):""}
+function dnum(t){return t?t.y*512+t.m*32+t.d:0}
+function today(){var n=new Date();return{y:n.getFullYear(),m:n.getMonth()+1,d:n.getDate()}}
+function dtxt(t){if(!t)return"No date";var j=new Date(2000,0,1);j.setFullYear(t.y,t.m-1,t.d);return DOW[j.getDay()]+", "+MON[t.m-1]+" "+t.d+", "+t.y}
+function dval(s,w,lab){var m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||"");if(!m)oops(lab.charAt(0).toUpperCase()+lab.slice(1)+" required.");var t={y:+m[1],m:+m[2],d:+m[3]},j=new Date(2000,0,1);j.setFullYear(t.y,t.m-1,t.d);
+if(j.getMonth()!=t.m-1)oops("Invalid "+lab+".");if(t.y<1904||t.y>(w?9999:2031))oops(lab.charAt(0).toUpperCase()+lab.slice(1)+" out of range: 1904 to "+(w?"9999":"2031")+".");return t}
+function ttxt(t){return(t.h%12||12)+":"+p2(t.m)+(t.h<12?" am":" pm")}
+function hm(t){return p2(t.h)+":"+p2(t.m)}
+function tval(s){var m=/^(\d\d):(\d\d)/.exec(s||"");if(!m)oops("Time: hours and minutes required.");return{h:+m[1],m:+m[2]}}
+function rptTxt(t,f,end,on){var u=["","day","week","month","month","year"][t];if(!u)return"Repeats";var s="Every "+(f>1?f+" "+u+"s":u),i,ds=[];
+if(t==2){for(i=0;i<7;i++)if(on&1<<i)ds.push(DOW[i]);if(ds.length)s+=" on "+ds.join(", ")}
+if(t==3)s+=" on the "+(["1st","2nd","3rd","4th","last"][Math.floor(on/7)]||"")+" "+DOW[on%7];return s+(end?", until "+dtxt(end):"")}
+function almTxt(a){var n=a[0]>127?a[0]-256:a[0];return n<0?"":"Alarm "+n+" "+(["min","hour","day"][a[1]]||"?")+(n==1||!a[1]?"":"s")+" before"}
+/* form building */
+function mk(tag,props,parent){var e=document.createElement(tag);for(var p in props)e[p]=props[p];if(parent)parent.appendChild(e);return e}
+function row(lab){var l=mk("label",{textContent:lab},F),c=mk("div",{className:"ctl"},F);c._lab=l;return c}
+function txt(c,v,ph){var ml=v&&v.indexOf("\n")>=0;return mk(ml?"textarea":"input",ml?{value:v,className:"small",placeholder:ph||""}:{type:"text",value:v||"",placeholder:ph||""},c)}  /* a value with line breaks gets a text area: an input would drop them */
+function chk(c,on,lab){var l=mk("label",{className:"cb"},c),x=mk("input",{type:"checkbox",checked:!!on},l);l.appendChild(document.createTextNode(lab));return x}
+function sel(c,names,v){var s=mk("select",{},c);names.forEach(function(o,i){if(o!=null)mk("option",{value:i,textContent:o},s)});s.value=v;return s}
+function kept(c,t){return mk("div",{className:"kept",textContent:t},c)}
+function lim(s,n,lab){if(encT(s).length>n)oops(lab+" too long: "+n+" characters max.");return s}
+/* ---- the kinds: dec(record) -> item or null (not shown); form(item) -> collect(); enc(values, item) -> record bytes ---- */
+/* Memo Pad: text\0. CryptoNote: [marker 0x80+flags] packed{flag,pwLen,textLen u16, IVs and salt 48, rounds u16}
+   password\0 text\0 [8-byte dates trailer when marker&4]; no marker byte in old records. Shown only when plaintext. */
+function noteOf(r){var d=r.data;if(!d.length||r.attr&0x90)return null;
+if(nk=="Memo"){var z=d.indexOf(0);return{text:dec(d.slice(0,z<0?d.length:z)),ro:false}}
+var m=d[0],o=0;if(m&0x80){if(m&0x19)return null;o=1}if(d.length<o+56||d[o]!==0)return null;
+var t=o+54+d[o+1]+1,tl=u16(d,o+2);if(t+tl>d.length)return null;return{text:dec(d.slice(t,t+tl)),ro:!!(o&&m&2)}}
+function recData(text,old){var e=encT(text),d,p,v;
+if(nk=="Memo"){d=new Uint8Array(e.length+1);d.set(e);return d}
+var m=0x84,hdr=new Uint8Array(54),pw=new Uint8Array([0]),cr=pnow();
+if(old){var od=old.data,o=od[0]&0x80?1:0;if(o){m=od[0]|4;if(od[0]&4)cr=u32(od,od.length-8)}hdr=od.slice(o,o+54);pw=od.slice(o+54,o+54+od[o+1]+1)}
+hdr[0]=0;hdr[2]=e.length>>8;hdr[3]=e.length&255;d=new Uint8Array(1+54+pw.length+e.length+1+8);p=0;d[p++]=m;d.set(hdr,p);p+=54;d.set(pw,p);p+=pw.length;d.set(e,p);p+=e.length+1;
+v=new DataView(d.buffer);v.setUint32(p,cr);v.setUint32(p+4,pnow());return d}
+var NOTE={note:1,noun:"note",ph:"The first line is the note's name",
+dec:function(r){var n=noteOf(r);if(!n)return null;n.title=n.text.split("\n")[0].trim()||"(empty)";n.r=r;return n},
+/* Memo Pad: 4096. CryptoNote: 54000 bytes. Its own import cap is 57000 (CryptoSec35.c kCryptoImportMaxPart), but editing a
+   note on the Palm crashes CryptoNote ("DmWriteCheck failed") from about 55000 bytes, measured in POSE on 2 MB and 8 MB alike
+   (54500 saves, 55000 does not); 54000 keeps a note made here editable there. */
+form:function(it){$("ntext").value=it?it.text:"";return function(){return{text:lim($("ntext").value,nk=="Memo"?4096:54000,"Text")}}},
+enc:function(v,it){return recData(v.text,it&&it.r)}};
+K.Memo.x=K.CryptoNote.x=NOTE;
+/* Date Book / Datebook35: start(h,m) end(h,m) date flags(2), then [endDateOffset+pad: 35 only] [alarm 2] [repeat 8|10]
+   [exceptions count+dates] [description\0] [note\0]. Flag byte: 0x40 alarm, 0x20 repeat, 0x10 note, 0x08 exceptions,
+   0x04 description, 0x02 encrypted (35: sealed, not shown), 0x01 end-date offset (35). The flags' second byte is kept. */
+K.Datebook.x=K.Datebook35.x={note:1,noun:"event",filt:1,
+dec:function(r){if(r.attr&0x90)return null;var d=r.data,w=K[nk].w,dl=w?4:2,o=4+dl,f=d[o],it={r:r,f:f,lo:d[o+1],desc:"",note:""},p=o+2,n,s;
+if(f&0x02||(!w&&f&0x01))return null;
+it.start=d[0]==255?null:{h:d[0],m:d[1]};it.end=d[2]==255?null:{h:d[2],m:d[3]};it.date=rdD(d,4,w);if(!it.date)return null;
+if(f&0x01){it.span=d.slice(p,p+2);p+=2}if(f&0x40){it.alarm=d.slice(p,p+2);p+=2}if(f&0x20){it.rep=d.slice(p,p+dl+6);p+=dl+6}
+if(f&0x08){n=u16(d,p);it.exc=d.slice(p,p+2+n*dl);p+=2+n*dl}if(p>d.length)return null;
+if(f&0x04){s=cs(d,p);it.desc=s.s;p=s.n}if(f&0x10){s=cs(d,p);it.note=s.s;p=s.n}it.tail=d.slice(p);it.title=it.desc.split("\n")[0]||"(no description)";
+it.info=(it.start?ttxt(it.start)+"–"+ttxt(it.end):"No time")+(it.rep?" ↻":"");return it},
+order:function(a,b){return dnum(a.date)-dnum(b.date)||(a.start?a.start.h*60+a.start.m:-1)-(b.start?b.start.h*60+b.start.m:-1)},
+group:function(it){return dtxt(it.date)},
+upcoming:function(it){var t=dnum(today());if(dnum(it.date)>=t)return true;if(!it.rep)return false;var e=rdD(it.rep,2,K[nk].w);return!e||dnum(e)>=t},
+extra:function(it){var w=K[nk].w,dl=w?4:2,a=[];if(it.span)a.push("Ends "+it.span[0]+(it.span[0]==1?" day":" days")+" later.");
+if(it.rep)a.push(rptTxt(it.rep[0],it.rep[2+dl],rdD(it.rep,2,w),it.rep[3+dl])+".");if(it.exc)a.push(u16(it.exc,0)+" skipped date"+(u16(it.exc,0)==1?"":"s")+".");
+if(it.alarm&&almTxt(it.alarm))a.push(almTxt(it.alarm)+".");return a.join(" ")},
+form:function(it){var w=K[nk].w,c=row("Description"),de=txt(c,it?it.desc:""),da,ts,te,nt,x;
+c=row("Date");da=mk("input",{type:"date",value:iso(it?it.date:today()),min:"1904-01-01",max:w?"9999-12-31":"2031-12-31"},c);
+c=row("Time");ts=mk("input",{type:"time",value:it&&it.start?hm(it.start):"09:00"},c);c.appendChild(document.createTextNode("to"));te=mk("input",{type:"time",value:it&&it.end?hm(it.end):"10:00"},c);
+nt=chk(c,it&&!it.start,"No time");nt.onchange=function(){ts.disabled=te.disabled=nt.checked};nt.onchange();
+if(it&&(x=this.extra(it))){c=row("Repeat, alarm");kept(c,x+" Can only be changed on device.")}
+$("ntext").value=it?it.note:"";
+return function(){var v={desc:lim(de.value,255,"Description"),date:dval(da.value,w,"date"),note:lim($("ntext").value,4095,"Note")};if(!v.desc.trim())oops("Description required.");
+if(!nt.checked){v.start=tval(ts.value);v.end=tval(te.value);if(!(it&&it.span)&&v.end.h*60+v.end.m<v.start.h*60+v.start.m)oops("End time before start time.")}return v}},
+enc:function(v,it){var w=K[nk].w,f=(it?it.f&0x80:0)|0x04|(v.note?0x10:0),a=[v.start?[v.start.h,v.start.m,v.end.h,v.end.m]:[255,255,255,255],wrD(v.date,w),null];
+if(it){if(it.span){f|=1;a.push(it.span)}if(it.alarm){f|=0x40;a.push(it.alarm)}if(it.rep){f|=0x20;a.push(it.rep)}if(it.exc){f|=0x08;a.push(it.exc)}}
+a[2]=[f,it?it.lo:0];a.push(zs(v.desc));if(v.note)a.push(zs(v.note));if(it)a.push(it.tail);return cat(a)}};
+/* To Do / ToDo35: due date (2 | 4 bytes), priority (0x80 done; 35: 0x40 = sealed, not shown), description\0, note\0.
+   ToDo35 keeps a time and a repeat in ToDo35ExtDB (uid u32, flags 1 timed 2 repeat, reserved, start, end, repeat{type,
+   freq, end 4, on, startOfWeek, 2 reserved}): shown, never written. */
+K.ToDo.x=K.ToDo35.x={note:1,noun:"item",
+dec:function(r){if(r.attr&0x90)return null;var d=r.data,w=K[nk].w,dl=w?4:2,pr=d[dl],s,it;if(d.length<dl+3||(w&&pr&0x40))return null;
+it={r:r,due:rdD(d,0,w),pr:pr};s=cs(d,dl+1);it.desc=s.s;s=cs(d,s.n);it.note=s.s;it.tail=d.slice(s.n);it.title=(pr&0x80?"✓ ":"")+(it.desc.split("\n")[0]||"(no description)");
+it.info=(it.due?"Due "+dtxt(it.due):"No due date")+" · P"+(pr&0x3F);return it},
+extra:function(it){var e=it.r&&!it.web&&EXT[it.r.uid],a=[];if(!e)return"";if(e[0]&1&&e[2]!=255)a.push(ttxt({h:e[2],m:e[3]})+"–"+ttxt({h:e[4],m:e[5]})+".");
+if(e[0]&2)a.push(rptTxt(e[6],e[7],rdD(e,8,1),e[12])+".");return a.join(" ")},
+form:function(it){var w=K[nk].w,c=row("Description"),de=txt(c,it?it.desc:""),du,nd,pr,dn,x;
+c=row("Due");du=mk("input",{type:"date",value:iso(it&&it.due||today()),min:"1904-01-01",max:w?"9999-12-31":"2031-12-31"},c);nd=chk(c,it&&!it.due,"No date");nd.onchange=function(){du.disabled=nd.checked};nd.onchange();
+c=row("Priority");pr=sel(c,[null,"1","2","3","4","5"],it?Math.min(5,Math.max(1,it.pr&0x3F)):1);c=row("Done");dn=chk(c,it&&it.pr&0x80,"");
+if(it&&(x=this.extra(it))){c=row("Time, repeat");kept(c,x+" Can only be changed on device.")}
+$("ntext").value=it?it.note:"";
+return function(){var v={desc:lim(de.value,255,"Description"),due:nd.checked?null:dval(du.value,w,"due date"),pr:(dn.checked?0x80:0)|+pr.value,note:lim($("ntext").value,4095,"Note")};
+if(!v.desc.trim())oops("Description required.");return v}},
+enc:function(v,it){var w=K[nk].w;return cat([wrD(v.due,w),[(it?it.pr&0x40:0)|v.pr],zs(v.desc),zs(v.note),it?it.tail:[]])}};
+/* Address Book: phone labels u32 (bits 0-3 phone1 .. 16-19 phone5, 20-23 the phone shown in the list, top byte kept),
+   field flags u32 (bit n = field n present), company offset u8, then the present fields as text\0, in this order: */
+var AF=["Last name","First name","Company","Phone","Phone","Phone","Phone","Phone","Address","City","State","Zip Code","Country","Title","Custom 1","Custom 2","Custom 3","Custom 4","Note"];
+function addrL(){var a=db.app,L=AF.slice(0,19).concat(["Main","Pager","Mobile"]);
+if(a&&a.length>=282+22*16)for(var i=0;i<22;i++){var s=a.slice(282+16*i,298+16*i),z=s.indexOf(0),t=dec(s.slice(0,z<0?16:z));if(t)L[i]=t}return L}
+K.Address.x={note:1,noun:"contact",
+dec:function(r){if(r.attr&0x90)return null;var d=r.data,fl=u32(d,4),p=9,it={r:r,o:u32(d,0),v:[]},i,s;if(d.length<9||fl>=0x80000)return null;
+for(i=0;i<19;i++){it.v.push("");if(fl&1<<i){s=cs(d,p);it.v[i]=s.s;p=s.n}}it.tail=d.slice(p);
+it.title=it.v[0]?it.v[0]+(it.v[1]?", "+it.v[1]:""):(it.v[1]||it.v[2]||"(no name)");it.info=it.v[3+(it.o>>20&15)]||"";return it},
+order:function(a,b){return a.title.toLowerCase().localeCompare(b.title.toLowerCase())},
+form:function(it){var L=addrL(),v=it?it.v:[],o=it?it.o:0x43210,c,e=[],lab=[],dp=[],i,g="dp"+Date.now(),pl=[];
+for(i=0;i<8;i++)pl.push(i<5?L[3+i]:L[14+i]);
+function t(i){c=row(L[i]);e[i]=txt(c,v[i])}
+t(0);t(1);t(2);t(13);
+for(i=0;i<5;i++){c=row(i?"":"Phones");lab[i]=sel(c,pl,o>>4*i&15);e[3+i]=txt(c,v[3+i]);var l=mk("label",{className:"cb"},c);dp[i]=mk("input",{type:"radio",name:g,checked:(o>>20&15)==i},l);l.appendChild(document.createTextNode("list"))}
+for(i=8;i<13;i++)t(i);for(i=14;i<18;i++)t(i);$("ntext").value=v[18]||"";
+return function(){var r={v:[],o:0},i,n=0,d=0;for(i=0;i<18;i++){r.v[i]=lim(e[i].value,255,L[i]);if(r.v[i])n++}
+r.v[18]=lim($("ntext").value,4095,"Note");if(r.v[18])n++;if(!n)oops("Contact empty.");
+for(i=0;i<5;i++){r.o|=(+lab[i].value)<<4*i;if(dp[i].checked)d=i}if(!r.v[3+d])for(i=0;i<5;i++)if(r.v[3+i]){d=i;break}r.o|=d<<20;return r}},
+enc:function(v,it){var fl=0,a=[],i,co=0;for(i=0;i<19;i++)if(v.v[i]){fl+=Math.pow(2,i);a.push(zs(v.v[i]))}
+if(v.v[2]){co=1+(v.v[0]?encT(v.v[0]).length+1:0)+(v.v[1]?encT(v.v[1]).length+1:0);if(co>255)oops("Last and first names too long.")}
+var o=((it?it.o:0)>>>24)*16777216+v.o,h=new Uint8Array(9),dv=new DataView(h.buffer);dv.setUint32(0,o);dv.setUint32(4,fl);h[8]=co;
+return cat([h].concat(a,[it?it.tail:[]]))}};
+/* Address35: version, misc (0x01 = sealed, not shown), field count u16, value offsets of the first last name (4), first name
+   (6) and company (8), then fields: type, label (0x80 = primary), length u16, value. Text values end with their NUL; custom
+   = "name\0text"; tag = id u16; relation = uid u32 + type (kept, not editable); birthday/anniversary = "YYYYMMDD" (+ the
+   type's name for "Other") \0. Fields keep their order; any field this page cannot edit is kept byte for byte. */
+var T35=[null,"Last name","First name","Middle name","Nickname","Company","Title","Phone","Email","IM","URL","Address","Birthday","Relation","Tag","Note","Custom","City","State","Zip Code","Country","Social","Gender","Pronouns","Anniversary","Other","Prefix","Suffix"];
+var L35={7:["Mobile","Home","Work","Fax","Main","Pager","Other"],8:["Home","Work","iCloud","Other"],9:["Instagram","Facebook","WhatsApp","X","Telegram","Signal","Other"],11:["Home","Work","Other"],24:["Engagement","Remembrance","Wedding","Work","Other"]};
+L35[21]=L35[9];var REL=["Spouse","Partner","Child","Parent","Sibling","Assistant","Manager","Friend","Other"];
+var ADD35=[26,2,3,1,27,4,5,6,7,8,10,21,11,17,18,19,20,12,24,14,22,23,16,25,15];
+/* Inbox mode (INB): only the fields Address35's vCard import can bring in, and the lengths its parser keeps (vcard.c). */
+var ADD35I=[26,2,3,1,27,4,5,6,7,8,10,21,11,12,24,14,22,23,16,15],LIM35={1:63,2:63,3:63,26:63,27:63,4:63,5:95,6:95,7:63,8:127,10:159,21:127,22:31,23:31,14:15};
+function a35name(d){var n={},p=10,c=u16(d,2),k;for(k=0;k<c&&p+4<=d.length;k++){var t=d[p],l=u16(d,p+2);if((t==1||t==2||t==5)&&!n[t])n[t]=dec(d.slice(p+4,p+4+l)).replace(/\0.*$/,"");p+=4+l}
+return n[2]||n[1]?[n[2],n[1]].filter(Boolean).join(" "):(n[5]||"")}
+function tags35(){var a=db.app,t=[null];if(a&&a.length>=280){var n=u16(a,278);for(var i=0;i<n&&280+16*i+16<=a.length;i++){var s=a.slice(280+16*i,296+16*i),z=s.indexOf(0);t.push(dec(s.slice(0,z<0?16:z)))}}return t}
+K.Address35.x={noun:"contact",
+dec:function(r){if(r.attr&0x90)return null;var d=r.data,it={r:r,fs:[]},p=10,k,c;if(d.length<10||d[0]!=1||d[1]&1)return null;c=u16(d,2);
+for(k=0;k<c;k++){if(p+4>d.length)return null;var l=u16(d,p+2);if(p+4+l>d.length)return null;it.fs.push({t:d[p],l:d[p+1],v:d.slice(p+4,p+4+l)});p+=4+l}
+it.tail=d.slice(p);it.ver=d[0];it.misc=d[1];it.title=a35name(d)||"(no name)";var ph=it.fs.filter(function(f){return f.t==7})[0];it.info=ph?dec(ph.v).replace(/\0.*$/,""):"";return it},
+order:function(a,b){return a.title.toLowerCase().localeCompare(b.title.toLowerCase())},
+form:function(it){var fs=it?it.fs:[{t:2,l:0,v:new Uint8Array([0])},{t:1,l:0,v:new Uint8Array([0])},{t:7,l:0,v:new Uint8Array([0])}],ed=[],add,c,tg=tags35();
+function field(f){var t=f.t,c=row(T35[t]||"Field "+t),e={f:f},s,m,x;ed.push(e);var str=f.v.length&&f.v[f.v.length-1]==0?dec(f.v.slice(0,-1)):null;
+function rm(){x=mk("button",{textContent:"×",title:"Remove this field",className:"x"},c);x.onclick=function(){e.gone=1;c.hidden=c._lab.hidden=true}}
+if(t==13){var tg2=-1;db.recs.forEach(function(r){if(r.uid==u32(f.v,0))tg2=r});kept(c,(REL[f.v[4]]||"Other")+": "+(tg2!=-1?a35name(tg2.data)||"(no name)":"(contact not found)")+" (can only be changed on device)");return}
+if(t==14&&INB){e.v=txt(c,str||"","Tag name");e.get=function(){var v=e.v.value.trim();if(!v)return null;if(/[,;\\]/.test(v))oops("Tag name: no , ; or \\.");return zs(lim(v,15,"Tag name"))};rm();return}
+if(t==14&&f.v.length==2){e.s=sel(c,tg.concat(tg.length>u16(f.v,0)?[]:new Array(u16(f.v,0)-tg.length).concat(["Tag "+u16(f.v,0)])),u16(f.v,0));e.get=function(){return new Uint8Array([e.s.value>>8,e.s.value&255])};rm();return}
+if(t==16&&INB){var z=f.v.indexOf(0);e.n=txt(c,z>0?dec(f.v.slice(0,z)):"","Name (letters, digits, -)");e.v=txt(c,z>=0?dec(f.v.slice(z+1)):"","Text");
+e.get=function(){var n=e.n.value.trim(),v=e.v.value;if(!n&&!v)return null;if(!/^[A-Za-z][A-Za-z0-9-]{0,62}$/.test(n)||RSV.indexOf(n.toUpperCase())>=0)oops("Custom field name: one word of letters, digits or -, not a vCard name.");
+if(!v)oops("Custom field "+n+": text required.");return cat([encT(n),[0],encT(lim(v,255,"Custom field text"))])};rm();return}
+if(t==16){var z=f.v.indexOf(0);if(z<0||f.v.indexOf(0,z+1)>=0){kept(c,"Can only be changed on device.");return}e.n=txt(c,dec(f.v.slice(0,z)),"Name");e.v=txt(c,dec(f.v.slice(z+1)),"Text");
+e.get=function(){var n=e.n.value.trim(),v=e.v.value;if(n===dec(f.v.slice(0,z))&&v===dec(f.v.slice(z+1))&&n&&v)return f.v;if(!n||!v)return null;return cat([encT(n),[0],encT(v)])};rm();return}
+if(t<1||t>=T35.length||str==null){kept(c,"Can only be changed on device.");return}
+if(L35[t]){var nm=L35[t].slice(),lb=f.l&0x7F;if(lb>=nm.length){for(var i=nm.length;i<lb;i++)nm.push(null);nm.push("Label "+lb)}e.l=sel(c,nm,lb)}
+if(t==12||t==24){m=/^(\d{4})(\d\d)(\d\d)([^]*)$/.exec(str);if(!m&&str){if(e.l)e.l.remove();kept(c,"Can only be changed on device.");return}m=m||["",String(today().y),p2(today().m),p2(today().d),""];
+var ny=m[1]=="0000";e.d=mk("input",{type:"date",value:(ny?"2000":m[1])+"-"+m[2]+"-"+m[3]},c);e.ny=chk(c,ny,"no year");
+if(t==24&&INB)e.l.options[4].textContent="Other (name it)";
+if(t==24){e.on=txt(c,m[4],"Name (for Other)");e.l.onchange=function(){e.on.hidden=e.l.value!="4"};e.l.onchange()}
+e.get=function(){var q=/^(\d{4})-(\d\d)-(\d\d)$/.exec(e.d.value);if(!q)oops(T35[t]+": date required.");var j=new Date(2000,0,1);j.setFullYear(e.ny.checked?2000:+q[1],q[2]-1,+q[3]);if(j.getMonth()!=q[2]-1)oops(T35[t]+": invalid date.");
+var on=t==24&&e.l.value=="4"?e.on.value.trim():"";if(INB&&t==24&&e.l.value=="4"&&(!on||/[;,":\\]/.test(on)||/engage|rememb|wedding|marriage|work/i.test(on)||on.length>47))oops("Other anniversary: name required, 47 characters max, no ; , : or quotes, not a listed type.");
+return zs((e.ny.checked?"0000":q[1])+q[2]+q[3]+on)};rm();return}
+if(t==11&&(INB||str.indexOf("\t")>=0)){var parts=str.split("\t"),ph=["Street","Line 2","Apt","City","State","Zip Code","Country"],box=mk("div",{className:"addr"},c);e.p=[];
+for(var i=0;i<Math.max(7,parts.length);i++){var q=txt(box,parts[i]||"",ph[i]||"");if(i>=7)q.hidden=true;e.p.push(q)}
+e.get=function(){var a=e.p.map(function(q){return q.value.replace(/\t/g," ")});if(!a.join("").trim())return null;
+if(INB){[95,95,47,47,47,23,47].forEach(function(n,i){lim(a[i]||"",n,ph[i])});if(!(a[0]||a[1]||a[3]||a[5]||a[6]))oops("Address: street, city, zip code or country required.")}return zs(a.join("\t"))};rm();return}
+if(t==15){e.v=mk("textarea",{value:str,className:"small"},c);e.get=function(){var v=e.v.value;if(!v)return null;if(INB&&vesc(v).length>2300)oops("Note too long: about 2000 characters max.");if(v===str)return f.v;lim(v,2047,"Note");return v?zs(v):null};rm();return}
+e.v=txt(c,str);e.get=function(){var v=e.v.value;if(!v)return null;if(INB)lim(v,LIM35[t]||255,T35[t]);if(v===str)return f.v;lim(v,255,T35[t]);return v?zs(v):null};rm()}
+fs.forEach(field);
+c=row("");add=sel(c,["+ Add field…"].concat((INB?ADD35I:ADD35).filter(function(t){return t!=14||INB||tg.length>1}).map(function(t){return T35[t]})),0);
+add.onchange=function(){var nm=add.options[add.selectedIndex].textContent,t=T35.indexOf(nm);add.value=0;if(t<1)return;
+F.removeChild(c._lab);F.removeChild(c);field({t:t,l:0,v:t==14&&!INB?new Uint8Array([0,1]):new Uint8Array([0])});
+if(t==12||t==24){var e=ed[ed.length-1];e.d.value=iso(today())}F.appendChild(c._lab);F.appendChild(c);var q=F.querySelectorAll("input,textarea");if(q.length)q[q.length-1].focus()};
+return function(){var out=[],n=0;ed.forEach(function(e){if(e.gone)return;if(!e.get){out.push(e.f);n++;return}var v=e.get();if(!v)return;if(v.length>2048)oops("Field too long.");
+var l=e.l?(e.f.l&0x80)|+e.l.value:e.f.l;out.push({t:e.f.t,l:l,v:v});if(e.f.t!=14)n++});
+if(!n)oops("Contact empty.");if(out.length>48)oops("48 fields max.");
+if(INB)[1,2,3,26,27].forEach(function(t){if(out.filter(function(f){return f.t==t}).length>1)oops("Only one "+T35[t].toLowerCase()+" per contact.")});return{fs:out}}},
+enc:function(v,it){var h=new Uint8Array(10),a=[h],p=10,o={};h[0]=it?it.ver:1;h[1]=it?it.misc:0;h[2]=v.fs.length>>8;h[3]=v.fs.length&255;
+v.fs.forEach(function(f){if((f.t==1||f.t==2||f.t==5)&&!o[f.t])o[f.t]=p+4;a.push([f.t,f.l,f.v.length>>8,f.v.length&255],f.v);p+=4+f.v.length});
+if(p+(it?it.tail.length:0)>65000)oops("Contact too big.");[[1,4],[2,6],[5,8]].forEach(function(k){var x=o[k[0]]||0;h[k[1]]=x>>8;h[k[1]+1]=x&255});
+if(it)a.push(it.tail);return cat(a)}};
+/* ---- reading and saving ---- */
+function fetchFile(name,cb){var x=new XMLHttpRequest();x.open("GET",O+"/api/get?p="+enc("/Palm/"+name));x.responseType="arraybuffer";
+x.onprogress=function(e){if(e.lengthComputable&&e.total)say("Reading "+name+" from device: "+Math.round(100*e.loaded/e.total)+"%")};
+x.onload=function(){if(x.status!=200){busy=false;say("Could not read "+name+" (HTTP "+x.status+")",true);return}var d;try{d=parse(x.response)}catch(e){busy=false;say(name+" is not a Palm database.",true);return}cb(d)};
+x.onerror=function(){busy=false;say("Connection lost.",true)};x.send()}
+function fetchDb(cb){fetchFile(K[nk].f,cb)}
+function putFile(f,bytes,cb){var x=new XMLHttpRequest(),fd=new FormData();fd.append("file",new Blob([bytes]),f);x.open("POST",O+"/api/put?p="+enc("/Palm/"+f));
+x.upload.onprogress=function(e){if(e.lengthComputable)say("Saving: "+Math.round(100*e.loaded/e.total)+"%")};
+x.onprogress=function(){var m=x.responseText.match(/p (\d+) (\d+)\n/g);if(m){var q=m[m.length-1].split(" ");say("Saving on device: "+Math.round(100*q[1]/Math.max(1,q[2]))+"%")}};
+x.onload=function(){var l=x.responseText.trim().split("\n"),j={};try{j=JSON.parse(l[l.length-1])}catch(e){}if(x.status==200&&!j.error)cb(true);else{say("Not saved: "+(j.error||("HTTP "+x.status)),true);cb(false)}};
+x.onerror=function(){say("Connection lost. Not saved.",true);cb(false)};x.send(fd)}
+function dec1(r){try{return K[nk].x.dec(r)}catch(e){return null}}
+function openKind(k){if(busy)return;nk=k;EXT={};ib=null;showNotes(true);$("ned").hidden=true;$("nlistw").hidden=false;$("nlist").innerHTML="";$("nfoot").textContent="";$("nfilt").hidden=true;$("nnew").hidden=true;say("Reading "+kn(k)+"...");
+var steps=[];if(k=="ToDo35"&&has("ToDo35ExtDB.pdb"))steps.push(function(n){fetchFile("ToDo35ExtDB.pdb",function(e){e.recs.forEach(function(r){if(r.data.length>=20)EXT[u32(r.data,0)]=r.data.slice(4,20)});n()})});
+if(IB[k]&&has(ibFile()))steps.push(function(n){fetchFile(ibFile(),function(d){ib=d;n()})});
+if(has(K[k].f))steps.push(function(){fetchDb(function(d){db=d;say("");listRecs()})});
+else steps.push(function(){db={recs:[],cats:[],app:null,none:1};say("");listRecs()});(function run(){steps.shift()(run)})()}
+function has(f){return PF.some(function(x){return x.name==f})}
+/* ---- the 35 suite: this page never writes Address35DB, ToDo35DB or Datebook35DB. A new record goes into the app's plaintext
+   inbox (Address35DBPlain, ToDoDBPlain, Datebook35DBPlain) as vCard / vCal text, the way a beam arrives; the app imports it
+   with its own beam parser when it next opens, and seals it. Until then it can be edited or deleted here. The text is what
+   each app's own beam export writes, plus a UID line (the inbox import ignores UIDs) that marks it as made here. Records
+   already in the app are shown read-only; anything else waiting in an inbox (a real beam) is shown and left alone. ---- */
+var IB={Address35:{f:"Address35DBPlain",t:"Ad3P",c:"Ad35"},ToDo35:{f:"ToDoDBPlain",t:"Td3P",c:"Td35"},Datebook35:{f:"Datebook35DBPlain",t:"Db3P",c:"Db35"}},ib=null,INB=false;
+var RSV=["BEGIN","END","VERSION","PRODID","REV","UID","FN","N","ORG","TITLE","ROLE","NICKNAME","TEL","EMAIL","URL","NOTE","GENDER","X-PRONOUNS","BDAY","ANNIVERSARY","X-ANNIVERSARY","ADR","X-SOCIALPROFILE","IMPP","X-WHATSAPP","X-TELEGRAM","X-SIGNAL","RELATED","X-ABRELATEDNAMES","CATEGORIES","PHOTO","LOGO","SOUND","KEY","X-ABLABEL"];
+function ibFile(){return IB[nk].f+".pdb"}
+function vesc(s){return s.replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/;/g,"\;").replace(/,/g,"\\,")}
+function vun(s){return s.replace(/\\(.)/g,function(m,c){return c=="n"||c=="N"?"\n":c})}
+function vcomp(v){var o=[],c="",i;for(i=0;i<v.length;i++){if(v[i]=="\\"&&i+1<v.length){c+=v[i]+v[i+1];i++}else if(v[i]==";"){o.push(vun(c));c=""}else c+=v[i]}o.push(vun(c));return o}
+function vlines(t){return t.split(/\r?\n/).filter(Boolean).map(function(l){var i=l.indexOf(":"),h=i<0?l:l.slice(0,i),p=h.split(";"),ps=p.slice(1).join(";"),ty=/(?:^|;)TYPE=([^;]*)/i.exec(ps);
+return{n:p[0].toUpperCase(),name:p[0],raw:ty?ty[1]:"",ty:ty?ty[1].toLowerCase():"",v:i<0?"":l.slice(i+1),qp:/ENCODING=QUOTED-PRINTABLE/i.test(ps)}})}
+/* quoted-printable as the apps' ImcWriteQuotedPrintable sends it: plain ":text", or ";ENCODING=QUOTED-PRINTABLE:" with =XX */
+function qpe(s){var b=encT(s),o="",i,c,q=false;for(i=0;i<b.length;i++){c=b[i];if(c==61||c<32||c>126){o+="="+("0"+c.toString(16).toUpperCase()).slice(-2);q=true}else o+=String.fromCharCode(c)}return(q?";ENCODING=QUOTED-PRINTABLE:":":")+o}
+function qpd(l){if(!l.qp)return l.v;var b=[],v=l.v,i;for(i=0;i<v.length;i++){if(v[i]=="="&&/^[0-9A-Fa-f]{2}$/.test(v.substr(i+1,2))){b.push(parseInt(v.substr(i+1,2),16));i+=2}else b.push(encT(v[i])[0])}return dec(new Uint8Array(b))}
+function vcal(k,body,id){return["BEGIN:VCALENDAR","VERSION:1.0","BEGIN:"+k,"UID:"+id].concat(body,["END:"+k,"END:VCALENDAR"]).join("\r\n")+"\r\n"}
+function ymd(t){return("000"+t.y).slice(-4)+p2(t.m)+p2(t.d)}
+function rdYmd(s){var m=/^(\d{4})(\d\d)(\d\d)/.exec(s);return m?{y:+m[1],m:+m[2],d:+m[3]}:null}
+function fstr(f){return dec(f.v.slice(0,f.v.length&&f.v[f.v.length-1]==0?-1:f.v.length))}
+var TELT=["CELL","HOME","WORK","FAX","MAIN","PAGER",""],EMT=["HOME","WORK","ICLOUD",""],SOCT=["instagram","facebook","whatsapp","x","telegram","signal"],ADRT=["HOME","WORK","OTHER"],ANNT=["engagement","remembrance","wedding","work"];
+IB.Address35.write=function(v,id){var L=["BEGIN:VCARD","VERSION:3.0","UID:"+id],nm=["","","","",""],NP={1:0,2:1,3:2,26:3,27:4},ni=-1;
+v.fs.forEach(function(f){var t=f.t,lb=f.l&0x7F,s=fstr(f),ty=function(x){return x?";TYPE="+x:""},p,z;
+if(t in NP){nm[NP[t]]=s;if(ni<0){ni=L.length;L.push("")}return}
+if(t==5)L.push("ORG:"+vesc(s));else if(t==6)L.push("TITLE:"+vesc(s));else if(t==4)L.push("NICKNAME:"+vesc(s));
+else if(t==7)L.push("TEL"+ty(TELT[lb]||"")+":"+vesc(s));else if(t==8)L.push("EMAIL"+ty(EMT[lb]||"")+":"+vesc(s));else if(t==10)L.push("URL:"+vesc(s));
+else if(t==21){if(lb<6)L.push("X-SOCIALPROFILE;TYPE="+SOCT[lb]+":"+vesc(s));else{z=s.indexOf(": ");var pn=z>0?s.slice(0,z).replace(/[;,":\\]/g,""):"";L.push("X-SOCIALPROFILE"+ty(pn)+":"+vesc(z>0?s.slice(z+2):s))}}
+else if(t==11){p=s.split("\t");L.push("ADR"+ty(ADRT[lb]||"HOME")+":;"+vesc(p[2]||"")+";"+vesc((p[0]||"")+(p[1]?"\n"+p[1]:""))+";"+[3,4,5,6].map(function(i){return vesc(p[i]||"")}).join(";"))}
+else if(t==12||t==24){var dd=s.slice(0,8),dv=dd.slice(0,4)=="0000"?"--"+dd.slice(4,6)+"-"+dd.slice(6,8):dd.slice(0,4)+"-"+dd.slice(4,6)+"-"+dd.slice(6,8);
+L.push(t==12?"BDAY:"+dv:"ANNIVERSARY;TYPE="+(lb<4?ANNT[lb]:s.slice(8))+":"+dv)}
+else if(t==14)L.push("CATEGORIES:"+s);else if(t==22)L.push("GENDER:"+vesc(s));else if(t==23)L.push("X-PRONOUNS:"+vesc(s));else if(t==15)L.push("NOTE:"+vesc(s));
+else if(t==16){z=f.v.indexOf(0);L.push(dec(f.v.slice(0,z))+":"+vesc(dec(f.v.slice(z+1))))}});
+if(ni>=0)L[ni]="N:"+nm.map(vesc).join(";");L.push("END:VCARD");L.forEach(function(l){if(encT(l).length>2350)oops("Field too long.")});return L.join("\r\n")+"\r\n"};
+/* our own vCard back into fields, the way Address35's parser maps it (vcard.c vcParseLine) */
+IB.Address35.read=function(t){var fs=[],z=function(s){return zs(s)},add=function(t,l,s){if(s)fs.push({t:t,l:l,v:z(s)})};
+vlines(t).forEach(function(l){var v=l.v,c,ty=l.ty;switch(l.n){
+case"N":c=vcomp(v);add(1,0,c[0]);add(2,0,c[1]);add(3,0,c[2]);add(26,0,c[3]);add(27,0,c[4]);break;
+case"ORG":add(5,0,vcomp(v)[0]);break;case"TITLE":add(6,0,vun(v));break;case"NICKNAME":add(4,0,vcomp(v)[0]);break;
+case"TEL":add(7,/cell/.test(ty)?0:/home/.test(ty)?1:/work/.test(ty)?2:/fax/.test(ty)?3:/pager/.test(ty)?5:/main/.test(ty)?4:6,vun(v));break;
+case"EMAIL":add(8,/icloud/.test(ty)?2:/work/.test(ty)?1:/home/.test(ty)?0:3,vun(v));break;case"URL":add(10,0,vun(v));break;
+case"X-SOCIALPROFILE":var k=SOCT.indexOf(ty);if(ty=="twitter")k=3;add(21,k<0?6:k,k<0?(l.raw||"Social")+": "+vun(v):vun(v));break;
+case"ADR":c=vcomp(v);var st=(c[2]||"").split("\n");add(11,/work/.test(ty)?1:/other/.test(ty)?2:0,[st[0],st[1]||"",c[1],c[3],c[4],c[5],c[6]].map(function(x){return x||""}).join("\t"));break;
+case"BDAY":case"ANNIVERSARY":var m=/^(?:(\d{4})|--)-?(\d\d)-?(\d\d)/.exec(v),d=m?(m[1]||"0000")+m[2]+m[3]:"";if(!d)break;
+if(l.n=="BDAY")add(12,0,d);else{var lb=/engage/.test(ty)?0:/rememb/.test(ty)?1:/wedding|marriage/.test(ty)?2:/work/.test(ty)?3:ty?4:2;add(24,lb,d+(lb==4?l.raw:""))}break;
+case"CATEGORIES":add(14,0,v);break;case"GENDER":add(22,0,vcomp(v)[0]);break;case"X-PRONOUNS":add(23,0,vun(v));break;case"NOTE":add(15,0,vun(v));break;
+case"BEGIN":case"END":case"VERSION":case"PRODID":case"REV":case"UID":case"FN":break;
+default:var tx=vun(v);if(tx)fs.push({t:16,l:0,v:cat([encT(l.name),[0],encT(tx)])})}});
+return{fs:fs,title:a35name(K.Address35.x.enc({fs:fs},null))||"(no name)",info:(fs.filter(function(f){return f.t==7})[0]?fstr(fs.filter(function(f){return f.t==7})[0]):"")}};
+/* ToDo35 (ToDoTransfer.c ToDoExportVCal / ToDoImportVToDo): DUE, STATUS, PRIORITY, DESCRIPTION, ATTACH = the note */
+IB.ToDo35.write=function(v,id){var b=[];if(v.due)b.push("DUE:"+ymd(v.due));b.push(v.pr&0x80?"STATUS:COMPLETED":"STATUS:NEEDS ACTION","PRIORITY:"+(v.pr&0x3F),"DESCRIPTION"+qpe(v.desc));if(v.note)b.push("ATTACH"+qpe(v.note));return vcal("VTODO",b,id)};
+IB.ToDo35.read=function(t){var it={desc:"",note:"",due:null,pr:1};vlines(t).forEach(function(l){if(l.n=="DUE")it.due=rdYmd(l.v);else if(l.n=="STATUS"&&/COMPLETED/i.test(l.v))it.pr|=0x80;
+else if(l.n=="PRIORITY")it.pr=(it.pr&0x80)|Math.min(5,Math.max(1,+l.v||1));else if(l.n=="DESCRIPTION")it.desc=qpd(l);else if(l.n=="ATTACH")it.note=qpd(l)});
+it.title=(it.pr&0x80?"✓ ":"")+(it.desc.split("\n")[0]||"(no description)");it.info=(it.due?"Due "+dtxt(it.due):"No due date")+" · P"+(it.pr&0x3F);return it};
+/* Datebook35 (DateTransfer.c DateExportVCal / DateImportVEvent): DTSTART/DTEND local "YYYYMMDDTHHMM00", a date alone = no
+   time; DESCRIPTION = the description, ATTACH = the note */
+IB.Datebook35.write=function(v,id){var d=ymd(v.date),b=[];if(v.start){b.push("DTSTART:"+d+"T"+p2(v.start.h)+p2(v.start.m)+"00","DTEND:"+d+"T"+p2(v.end.h)+p2(v.end.m)+"00")}else b.push("DTSTART:"+d);
+b.push("DESCRIPTION"+qpe(v.desc));if(v.note)b.push("ATTACH"+qpe(v.note));return vcal("VEVENT",b,id)};
+IB.Datebook35.read=function(t){var it={desc:"",note:"",date:null,start:null,end:null},tm=function(v){var m=/T(\d\d)(\d\d)/.exec(v);return m?{h:+m[1],m:+m[2]}:null};
+vlines(t).forEach(function(l){if(l.n=="DTSTART"){it.date=rdYmd(l.v);it.start=tm(l.v);it.end=it.start}else if(l.n=="DTEND")it.end=tm(l.v)||it.end;else if(l.n=="DESCRIPTION")it.desc=qpd(l);else if(l.n=="ATTACH")it.note=qpd(l)});
+if(!it.date)it.date=today();it.title=it.desc.split("\n")[0]||"(no description)";it.info=dtxt(it.date)+", "+(it.start?ttxt(it.start)+"–"+ttxt(it.end):"no time");return it};
+/* inbox records -> items: made here (UID wirsa-...) = editable; anything else = a real beam, left alone */
+function ibItems(){var out=[];if(!ib)return out;ib.recs.forEach(function(r){if(r.attr&0x80)return;var t=dec(r.data),m=/(?:^|\n)UID:(wirsa-[0-9a-z]+)\r?\n/.exec(t),it;
+if(m){try{it=IB[nk].read(t)}catch(e){it=null}}if(!it)it={ro:true,title:"Beamed (waiting)",info:""};else it.web=m[1];it.r=r;it.ib=1;out.push(it)});return out}
+function listRecs(){var x=K[nk].x,tb=$("nlist"),items=[],hid=0,shown=0,last=null,hasCat=db.cats.some(function(c){return c}),up=x.filt&&$("nfilt").value=="up",is35=!!IB[nk],wait=is35?ibItems():[];
+tb.innerHTML="";$("ned").hidden=true;$("nlistw").hidden=false;$("nnew").hidden=!!(db.none&&!is35);$("nnew").textContent="New "+x.noun;
+if(db.none&&!is35){$("nhead").textContent=kn(nk);$("nfoot").textContent="";say((K[nk].rom||nk)+" database not created yet. Open "+(K[nk].rom||nk)+" on device once.");return}$("nfilt").hidden=!x.filt;$("ncath").hidden=!hasCat;
+db.recs.forEach(function(r){var it=dec1(r);if(it){if(is35)it.ro=true;items.push(it)}else if(!(r.attr&0x80))hid++});if(x.order)items.sort(x.order);
+function line(it){var r=it.r,tr=mk("tr",{},tb),td=mk("td",{className:"title"},tr),a=mk("a",{href:"#",textContent:it.title},td);a.onclick=function(){editRec(it);return false};
+mk("td",{className:"cat",textContent:it.info||""},tr);var tc=mk("td",{className:"cat",textContent:db.cats[r.attr&15]||((r.attr&15)?"":"Unfiled")},tr);tc.hidden=!hasCat;
+var ta=mk("td",{className:"act"},tr);if(!it.ro){var del=mk("button",{textContent:"Delete"},ta);del.onclick=function(){if(!confirmed(del))return;(it.ib?changeIb:change)(it,null,0,true)}}}
+function head(t){var tr=mk("tr",{className:"grp"},tb);mk("td",{colSpan:4,textContent:t},tr)}
+if(wait.length){head("Waiting for "+nk+" ("+wait.length+")");wait.forEach(line);last=null;if(items.length&&!x.group)head("In "+nk+" (read-only)")}
+items.forEach(function(it){if(up&&!x.upcoming(it))return;shown++;if(x.group&&x.group(it)!=last){last=x.group(it);head(last)}line(it)});
+$("nhead").textContent=kn(nk)+": "+shown+" "+x.noun+(shown==1?"":"s")+(up?" upcoming":"")+(wait.length?", "+wait.length+" waiting":"");
+var foot=[];if(hid)foot.push(hid+" private or locked "+(hid==1?"record":"records")+" not shown.");
+if(is35&&db.none)foot.push(nk+" not opened yet. New "+x.noun+"s wait here until "+nk+" first opens and imports them.");else if(is35)foot.push("New "+x.noun+"s wait here until "+nk+" next opens and imports them. "+x.noun.charAt(0).toUpperCase()+x.noun.slice(1)+"s already in "+nk+" can only be changed on device.");
+$("nfoot").textContent=foot.join(" ");if(!shown&&!wait.length&&!db.none)say(items.length?"Nothing upcoming: choose All.":"No "+x.noun+"s here yet.")}
+function editRec(it){var x=K[nk].x,is35=!!IB[nk],ro=!!(it&&it.ro),hasCat=db.cats.some(function(c){return c})&&!(is35&&nk=="Datebook35"&&(!it||it.ib)),r=it&&it.r;cur=it;
+INB=is35&&(!it||!!it.ib);$("nlistw").hidden=true;$("nnew").hidden=true;$("nfilt").hidden=true;$("nfoot").textContent="";$("ned").hidden=false;F=$("nform");F.innerHTML="";
+$("ntext").hidden=!x.note;$("ntext").value="";$("ntext").placeholder=x.ph||"Note";
+if(it&&it.ib&&!it.web){kept(row("Waiting"),"Beamed from another device. "+nk+" imports it when it next opens.");$("ntext").hidden=true}else collect=x.form(it);
+if(hasCat){var c=row("Category"),s=mk("select",{id:"ncat"},c);var cc=r?(r.attr&15):0;db.cats.forEach(function(nm,i){if(nm||i==0||i==cc)mk("option",{value:i,textContent:nm||(i?"Category "+i:"Unfiled")},s)});s.value=cc}  /* never move a record to another category by accident */
+if(ro)Array.prototype.forEach.call(document.querySelectorAll("#ned input,#ned select,#ned textarea,#nform button"),function(e){e.disabled=true});$("ntext").readOnly=ro;$("nsave").hidden=ro;
+say(ro?(is35&&!(it&&it.ib)?"Read-only. Can only be changed on device.":"Read-only."):INB?"Imported when "+nk+" next opens.":"");
+var f=F.querySelector("input,textarea");if(f&&!ro)f.focus();else if(x.note&&!ro)$("ntext").focus()}
+/* One change on a fresh copy: edit (it, v), delete (it), or new (it null). Refused when the record changed on the Palm. */
+function same(a,b){if((a.attr&0x9F)!=(b.attr&0x9F)||a.data.length!=b.data.length)return false;for(var i=0;i<a.data.length;i++)if(a.data[i]!=b.data[i])return false;return true}
+function change(it,v,cat,del){if(busy)return;var x=K[nk].x,r0=it&&it.r;if(IB[nk])return;busy=true;say("Saving...");
+fetchDb(function(d){var i=-1,data,fresh=null;if(r0)d.recs.forEach(function(r,j){if(r.uid===r0.uid)i=j});
+if(r0&&(i<0||!same(d.recs[i],r0)||!(fresh=dec1(d.recs[i])))){busy=false;db=d;listRecs();say("Changed on device since read. Not saved.",true);return}
+if(!del)try{data=x.enc(v,fresh)}catch(e){busy=false;say(e.message,true);return}
+if(del)d.recs.splice(i,1);else if(i>=0){var r=d.recs[i];r.data=data;r.attr=r.attr&0xF0|cat|0x40}
+else{var mx=d.seed;d.recs.forEach(function(r){if(r.uid>mx)mx=r.uid});if(mx>=0xFFFFFF){busy=false;say("No record IDs left.",true);return}mx++;d.seed=mx;d.recs.push({uid:mx,attr:0x40|cat,data:data})}
+putFile(K[nk].f,build(d),function(ok){busy=false;if(!ok)return;db=d;listRecs();say(del?"Deleted.":"Saved.")})})}
+/* The same for an inbox entry: the inbox is read fresh (or started empty), the entry must still be there as it was (the
+   app has not imported it), the inbox is uploaded whole; emptied, it is deleted. */
+function ibEmpty(){var h=new Uint8Array(78),dv=new DataView(h.buffer);h.set(encT(IB[nk].f));dv.setUint32(36,pnow());h.set(encT(IB[nk].t),60);h.set(encT(IB[nk].c),64);return{hdr:h,app:null,sort:null,recs:[],cats:[],seed:0}}
+function changeIb(it,v,cat,del){if(busy)return;var x=K[nk].x,r0=it&&it.r;busy=true;say("Saving...");
+api("/api/ls?p=/Palm").then(function(j){PF=j.files;if(has(ibFile()))fetchFile(ibFile(),go2);else go2(null)}).catch(function(e){busy=false;say(e.message,true)});
+function go2(d){var i=-1,id,text;d=d||ibEmpty();if(r0)d.recs.forEach(function(r,j){if(r.uid===r0.uid)i=j});
+if(r0&&(i<0||!same(d.recs[i],r0))){busy=false;ib=d.recs.length?d:null;listRecs();say("Already imported by "+nk+", or changed. Not saved.",true);return}
+if(!del){var a=new Uint32Array(2);crypto.getRandomValues(a);id=it?it.web:"wirsa-"+a[0].toString(36)+a[1].toString(36);try{text=IB[nk].write(v,id)}catch(e){busy=false;say(e.message,true);return}}
+if(del)d.recs.splice(i,1);else if(i>=0){d.recs[i].data=encT(text,1);d.recs[i].attr=cat}else{var u=1;d.recs.forEach(function(r){if(r.uid>=u)u=r.uid+1});d.recs.push({uid:u,attr:cat,data:encT(text,1)})}
+var fin=function(ok){busy=false;if(!ok)return;ib=d.recs.length?d:null;listRecs();say(del?"Deleted.":"Saved. Imported when "+nk+" next opens.")};
+if(d.recs.length)putFile(ibFile(),build(d),fin);else api("/api/rm?p="+enc("/Palm/"+ibFile()),{method:"POST"}).then(function(){fin(true)}).catch(function(e){say(e.message,true);fin(false)})}}
+$("nnew").onclick=function(){editRec(null)};$("nback").onclick=function(){showNotes(false);load()};$("nfilt").onchange=function(){listRecs()};
+$("ncancel").onclick=function(){listRecs();say("")};
+$("nsave").onclick=function(){var v;try{v=collect()}catch(e){say(e.message,true);return}var c=$("ncat"),k=c?parseInt(c.value||"0",10):(cur?cur.r.attr&15:0);(IB[nk]?changeIb:change)(cur,v,k,false)};
+go("/");
+</script>
+</body>
+</html>

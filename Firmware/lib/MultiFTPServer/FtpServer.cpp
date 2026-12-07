@@ -1161,7 +1161,8 @@ bool FtpServer::processCommand()
       bool open;
 
       // If STOR and file exists we remove it first to ensure overwrite
-      if (CommandIs("STOR") && exists(path)) {
+      // WiRSa: not for a /Palm database, which the Palm replaces in place (FtpRootFs::keepOnStore, ftp_rootfs.h).
+      if (CommandIs("STOR") && exists(path) && !STORAGE_MANAGER.keepOnStore(path)) {
         DEBUG_PRINTLN(F("STOR - existing file will be removed for overwrite"));
         // try to remove; ignore result, openFile with create should still work
         remove(path);

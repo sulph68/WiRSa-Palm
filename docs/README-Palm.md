@@ -56,7 +56,7 @@ config server it describes are **not present in this firmware** (see "What chang
 - **Logging** (`improved`): leveled log with a session log the Palm can read (see "Logs and the System
   page" below).
 - **Exit Timers** and **SLIP timeout** (`improved`): HotSync, CalDAV Relay, BitWarden Relay and SLIP
-  Gateway return to the main menu by themselves. Set in **Config → Exit Timers**.
+  Gateway return to the main menu by themselves, and so do idle menu screens (Menu timeout). Set in **Config → Exit Timers**.
 - **Menu at 9600, Palm-chosen speed** (`improved`): the main menu starts at 9600 after every boot;
   **Config → Baud Rate (Max)** is now the fastest rate syncs may use. The rate in the menu's
   top-right corner is the rate the menu is using right now.
@@ -77,6 +77,8 @@ time — no mode has to bring WiFi up itself anymore before it can be used.
   visible outcome.
 - To try again, go to **Utilities → Retry WiFi**. **Utilities → Information** shows the network name,
   signal strength and WiRSa's IP address once connected.
+- WiRSaCtl's **WiFi: Off** (WiFi Setup) stops the FTP server and turns the radio off, with no reconnects (X icon)
+  until **On**, **Retry WiFi**, a connect from WiFi Setup, or a restart: Off is not saved.
 - Any mode that needs WiFi (FTP Server, SLIP Gateway, BitWarden Relay, CalDAV Relay) will
   automatically show **"Waiting for
   WiFi..."** and try connecting itself if it isn't already connected when you enter it. If that also
@@ -143,6 +145,32 @@ Over NOWttl (two ESP32-C3 units copying the TTL waveform by radio) that failed a
   Palm driver (`hackmaster_y2035/apps/SASD`, see `SASD_driver.md` there) uses this only on a slow link; the stock driver ignores the bit.
 
 The Palm side needs the improved driver for the rest (a longer ack wait that follows the link, reading in bulk, fewer round trips, errors instead of a fatal alert).
+
+### Bkp1 Diff backup (card copy)
+
+Bkp1's **Diff Bkp** (palmos_sdk `hackmaster_y2035/apps/Bkp1`, see `Bkp1_improved.md` §14 there) makes a full backup in which
+the databases unchanged since an earlier backup are copied **card to card by WiRSa** instead of crossing the serial line. The
+WiRSa half is `src/modules/bkp_copy.cpp` (`include/bkp_copy.h`); its header comment has the wire format. Nothing to set up: it
+works on either disk, and it is off except while a Diff backup runs.
+
+- **How Bkp1 drives it:** through two files in `/PALM/PROGRAMS/BKP1` written and read with ordinary SASD sector I/O. A request
+  (start, copy, end) is written into the first sector of `DIFFREQ.BIN`; WiRSa answers the Palm's reads of `DIFFSTAT.BIN` with a
+  live status sector (it never writes that file). No new SASD command; the Palm driver is unchanged.
+- **Off by default, and back off on its own.** Off, the only cost is a 16-byte compare per written sector (after the ack).
+  It turns on only for a start record that is really in `DIFFREQ.BIN` (checked through the FAT and the directories), with a
+  good CRC and a job id not used before in this SASD session. It turns off on the end record, after 10 s with no request or
+  status read from the Palm, on PING / GET_INFO (the driver starting a new session: a Palm reset or wake), and when SASD mode
+  ends. Its state is in RAM only.
+- **What it may write:** only the data sectors of the destination files Bkp1 created for it: they must exist with exactly the
+  size and cluster count named in the request, in a folder other than the source's, with chains that end properly and do not
+  meet the source file's, the control files' or the two folders'. Never the FAT, a directory, or the status file. Each file
+  is verified: the source's CRC as it is copied, then the destination read back.
+- **Timing:** the work runs in `sasdLoop` in slices of 8 sector reads/writes, only when no Palm byte is waiting and no packet
+  is half received, so a Palm packet waits at most one slice. While it is on, the capacity scan waits (it counts as card
+  activity). On the virtual card every slice ends with `vdiskFlush`.
+- **Testing on a PC:** `bkp_copy.cpp` builds as a shared library (`g++ -std=c++17 -O2 -shared -fPIC -Iinclude
+  src/modules/bkp_copy.cpp -o libbkc.so`) that palmos_sdk's `SASD/tools/sasd_fake.py --cardcopy libbkc.so` runs with the same
+  hooks, so POSE64 tests the real code end to end.
 
 ### Known limitation
 
@@ -216,6 +244,13 @@ won't get installed by mistake.
    seconds after reaching `Completed`/`Init Complete`, or 45 seconds after entering if no HotSync
    starts (both can be changed in **Config → Exit Timers**).
 
+**Auto HotSync:** at the main menu, WiRSa also starts HotSync by itself when the Palm starts one. Press HotSync on the
+Palm. WiRSa spots the Palm's WAKE packet, enters HotSync mode, and syncs on the Palm's next WAKE, about 2 s later. This
+works when the Palm's HotSync press wakes WiRSa from deep sleep, too. In any other screen a WAKE is ignored.
+- The WAKE is recognised by its SLP header for the desktop link: `BE EF ED`, sockets 3 and 3, type 2, checksum right
+  (`palm_ctl.cpp`, `hotsyncWakeSeen`). It's checked at 9600, on the menu's own receiver or the second receiver.
+- The log says `PalmCtl: HotSync WAKE from the Palm at the main menu - starting HotSync`.
+
 On the `improved` branch, a short press of the **BOOT** button in any menu screen also starts
 HotSync, and a second press while it is still `Waiting` leaves it. This is meant for a screenless
 WiRSa and a Palm that has lost its apps: press BOOT, then HotSync to put them back. See "Controlling
@@ -236,6 +271,27 @@ WiRSa from the Palm" below.
   configurable) and negotiates up to whatever WiRSa's own configured baud rate allows once connected.
 - No `.PRC`/`.PDB` files found in a folder is completely normal and not an error — HotSync will simply
   move on to the next folder.
+- **OpenConduit gets no answer:** OpenConduit is the first request after the rate switch. When it goes unanswered after
+  10 tries (2 s each), the Palm has gone. WiRSa then skips the install and EndSync, logs `OpenConduit failed - no answer,
+  install skipped`, and the summary line says WITH ERRORS. A refused OpenConduit (an error reply) leaves the link up, and
+  the install goes on.
+- **Line diagnostic (Log level Verbose only):** from the rate switch until OpenConduit is answered or given up, WiRSa counts
+  the edges on its RX pin (from the Palm) and TX pin (to the Palm), read back from the pins.
+  - Each unanswered try logs `HotSync: line no ack - RX: <n> edges, shortest <t> us (~<rate>); TX: ...`. The shortest gap
+    between two edges is about one bit time at the rate on that wire.
+  - When the first request needs a 4th try, the packet goes out once at each other standard rate, with an 800 ms listen
+    after each (`probe at <rate>`), to find a Palm listening at another rate. The line then goes back to the session rate.
+  - `RX: 0 edges` with a correct TX means the Palm sent nothing.
+  - At Info and below none of this runs (`hotsync.cpp`, `hsEdgeStart` / `hsRateProbe`).
+- **A Palm that hears nothing until it is re-seated:**
+  - WiRSa hears the Palm's WAKE, but the INIT goes unacked, or is acked at 9600 with silence after the rate switch.
+  - A Palm soft reset or a WiRSa reboot doesn't clear it. Taking the Palm off the connector and putting it back does.
+  - One cause was the deep-sleep line fault fixed in November 2026. While WiRSa slept, its TX pin floated, and the
+    MAX3232 drove SPACE (+5 V, a break) into the Palm's RX for the whole sleep. WiRSa now holds TX at MARK through deep
+    sleep (see `Mesh-Palm.md`, "Deep sleep between checks"). The Palm's RX measures about −5.3 V while WiRSa sleeps,
+    and −5.9 V awake.
+  - It still happens now and then after a sleep, with the line at the right level. The cause isn't known. **If a sync
+    fails after a sleep and keeps failing, re-seat the Palm.**
 
 ---
 
@@ -543,6 +599,64 @@ cannot be renamed from one disk to the other (copy it). The Disk setting does no
 always shown. The server starts as long as one of them is available. A file put into
 `/ESP32/PALM/PROGRAMS/INSTALL` is installed by HotSync when Disk is Virtual.
 
+A third folder, **`Palm`**, is always listed (the Palm share, 2026-11-23). While no Palm shares it holds one read-only
+`README.md` with the steps. A Palm shares while **WiRSaCtl** is open on it, the FTP server runs and its Setup > FTP Setup > Share
+has **Upload** or **Dnload** ticked; `/Palm` then lists that Palm's RAM databases as `<name>.pdb` / `<name>.prc`: download one to
+copy it, upload a `.pdb`/`.prc` to install it on the Palm, delete one to delete the database. Upload (and delete) and download can
+each be switched off on the Palm. The Palm talks to WiRSa over the control link (Protocol-wire.md 12.1) while WiRSa sits at the main
+menu or the FTP Server menu; no other mode is started. `/Palm` follows the Palm within 3 s of it stopping (leaving WiRSaCtl);
+the FTP server keeps running. Files up to 4 MB, at the speed WiRSaCtl uses (about 8 KB/s at 115200). Design: palmos_sdk `apps/PalmShare.md`; code: `ftp_palm.cpp`.
+
+### WiRSa's clock (NTP)
+
+WiRSa keeps its own clock from NTP (`ntp_time.cpp`, 2026-11-23): every time WiFi connects it asks the saved server (`pool.ntp.org`
+when blank; WiRSaCtl can set another), and SNTP refreshes it about once an hour after. No WiFi, no NTP; WiFi without internet gets no
+answer and the clock is left as it is. A wake from deep sleep keeps the time and the last sync (RTC memory), and syncs again once WiFi
+is back; the hourly refresh never wakes WiRSa or keeps it awake. Utilities > Information shows it (`UTC 13:45 NTP 12m ago`).
+WiRSaCtl's Preferences > Set Time sets the Palm's clock from it (control link SYSINFO op 1 TIME, Protocol-wire.md 12.2), only with a
+fresh time (synced within 2 h, or just now).
+
+### Web page
+
+**FTP Server → Web Page** (On/Off, off by default; also WiRSaCtl Setup → FTP Setup) adds a web page with the same three
+folders at `http://<IP>/` (port 80): browse, download, upload (several files, drag and drop), delete, new folder. It runs only
+while the FTP server runs, and stops with it. Its login is the FTP user and password (HTTP Basic auth, plaintext like FTP),
+so it needs an FTP password: with none it does not start, and the menu says "Set an FTP password first". The page is one
+self-contained file (`Firmware/web/index.html`, embedded gzipped by `Firmware/tools/embed_web.py`; no internet needed); its
+JSON API is in `ftp_web.h`.
+
+Other web pages and scripts can use the same API with the FTP login (HTTP Basic auth). It allows any origin (CORS), so a page
+served from elsewhere can call it with its own `Authorization` header. The Palm folder keeps the Palm's own Upload and Dnload
+settings.
+
+| Call | Does |
+|---|---|
+| `GET /api/ls?p=DIR` | List a folder (JSON) |
+| `GET /api/get?p=FILE` | Download a file |
+| `POST /api/put?p=FILE` | Upload one file (multipart). Under `/Palm`: text progress lines `p done total`, then the JSON result |
+| `POST /api/rm?p=PATH` | Delete a file or an empty folder |
+| `POST /api/mkdir?p=DIR` | New folder (not under `/Palm`) |
+
+```
+curl -u admin:pass -F "f=@MyApp.prc" "http://<IP>/api/put?p=/SDCard/PALM/INSTALL/MyApp.prc"
+```
+
+From a page: `fetch(url, {method: "POST", headers: {Authorization: "Basic " + btoa(user + ":" + pass)}, body: formData})`, without
+`credentials: "include"`. A page served over https may be blocked from calling http on the home network (mixed content).
+
+While a Palm shares, the `Palm` folder also has **Datebook**, **Address**, **ToDo** and **Memos** (a menu when both apps of a
+group are there: Datebook35, Address35, ToDo35, CryptoNote):
+
+| App | On the web page |
+|---|---|
+| Date Book, Address, To Do, Memo Pad | New, edit, delete |
+| CryptoNote | New, edit, delete for notes without a password (54000 characters max; Memo Pad 4096) |
+| Datebook35, ToDo35, Address35 | New records, as vCard/vCal in the app's beam inbox; editable until the app next opens and imports them. Records already in the app: read-only |
+
+Each save changes one record on a freshly read copy and installs the whole database through the Palm share; a record changed
+on the device meanwhile is not saved. Private and Sec35-locked records are not shown and stay as they are. The page never writes
+the 35 suite's own databases. Palm side: `palmos_sdk` `apps/PalmShare.md` 8.1.
+
 ### Interaction with other modes
 
 - **Cannot run at the same time as SASD SDCard mode** (the two touch the SD card in incompatible ways)
@@ -577,7 +691,7 @@ address wizard that Config → SLIP Setup replaces.
 Palm's network connection to that same speed. To start SLIP at a faster rate, open WiRSaCtl first,
 or start SLIP from WiRSaCtl's Modes screen.
 
-**SASD timeout** (`improved`): SASD stops and WiRSa returns to the main menu after 3, 5, 10 or 15 minutes (default 3) with
+**SASD timeout** (`improved`): SASD stops and WiRSa returns to the main menu after 1, 2, 3, 5, 10 or 15 minutes (default 3) with
 nothing heard from the Palm. The Palm's SASD driver keeps the serial port while it works, so WiRSaCtl cannot end SASD; this timer (or Back /
 `+++` / a reset) does. After it, the Palm's next card access gives its "no card" alert and SASD is started again. Set in **Config → Exit Timers**
 (fourth prompt) or WiRSaCtl (Setup → Exit Timers...).
@@ -586,6 +700,11 @@ nothing heard from the Palm. The Palm's SASD driver keeps the serial port while 
 5 minutes (default 5) with no traffic either way. Traffic WiRSa sends to the Palm counts, so a Palm
 waiting on a slow server is not cut off. The time counts from when the gateway starts, so a Palm
 that never connects also times out. Set it in **Config → Exit Timers** (third prompt) or in WiRSaCtl.
+
+**Menu timeout** (`improved`): a menu screen other than the main menu (Config and its screens, Utilities, FTP Server,
+WiFi Setup) goes back to the main menu after the "Unused mode exit" time (default 45 s, 0 = never) with no key or button
+pressed. Only the main menu takes the Palm's auto HotSync and typed mode letters, so a screen left open no longer blocks them.
+WiRSaCtl's requests do not count as use. Leaving the FTP Server menu does not stop the server.
 
 ### Reliability improvements
 
@@ -731,11 +850,13 @@ below).
   state. It refreshes every 15 seconds. The disk row follows the Disk setting: **`SD:`** with the card's
   used/total space (or "Not present"); **`V. SD:`** with the virtual card's used/total (or "not
   formatted", or "Not present" if the build has no virtual card); with Auto, **`SD:`** and either
-  "Card 1.2GB/14.8GB", "Virt 0.000MB/12.0MB", "Not found" or "Unknown" (not probed yet).
+  "Card 1.2GB/14.8GB", "Virt 0.000MB/12.0MB", "Not found" or "Unknown" (not probed yet). **Batt.:** WiRSa's
+  battery ("none" without one), then after **P:** the Palm's own battery.
 - **Modes:** start HotSync, SASD, SLIP Gateway, CalDAV Relay, BitWarden Relay or Mesh Relay, or go back to the
   main menu; start or stop the FTP server. SASD and SLIP can't be left from the Palm: reset WiRSa
   to get back.
-- **WiFi:** scan, pick a network, enter the password, connect.
+- **WiFi:** scan, pick a network, enter the password, connect. **WiFi: On | Off** turns WiRSa's WiFi off (the FTP
+  server stops first) or on again; Scan and Connect turn it on. Off is not saved: WiRSa starts with WiFi on.
 - **Setup:** maximum baud rate ("Max baud"), Log level (Off / Warn / Info / Verbose), screen
   orientation (hidden on a screenless WiRSa), **Disk** (Auto / SD card / Virtual; used by SASD and
   HotSync), and four buttons: **FTP Setup...** (user, password), **AP Setup...** (access-point name,

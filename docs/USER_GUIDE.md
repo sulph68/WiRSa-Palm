@@ -7,7 +7,7 @@ The step-by-step user guide for the WiRSa is kept with the Palm apps it works wi
 - **Network HotSync** through the SLIP gateway.
 - Which **card** (SD or virtual) each mode uses and how to see the free space.
 - **Screenless builds:** how modes start and return to the main menu.
-- The status LED, and **troubleshooting with PocketTerm II** over the Palm's serial line.
+- The status LED, and **troubleshooting with PocketTerm II** (or WiRSaControl's **Help › Console**) over the Palm's serial line.
 
 It is the file `hackmaster_y2035/apps/docs/user_guides/WiRSa.md` in the **Palm apps repository (`palmos_sdk`)**, next to the guides for each Palm app (`README.md` there is the index).
 

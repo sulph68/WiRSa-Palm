@@ -17,6 +17,8 @@
 #include "diagnostics.h"
 #include "wifi_setup.h"
 #include "ftp_server.h"
+#include "ftp_web.h"
+#include "ftp_palm.h"
 #include "bitwarden_relay.h"
 #include "caldav_relay.h"
 #include "mesh_relay.h"
@@ -282,12 +284,15 @@ void baudMenu(bool arrow) {
 // "Start", "Start (AP Mode)", "Stop" and "Status" all begin with 'S', and showMenu()'s MENU_BOTH serial hint brackets the first letter of any item without an explicit "[X]", which would print
 // three misleading "[S]..." hints. Same inline-bracket convention as "SAS[D] SDCard". The bracketed letter is lowercase for "Stop"/"Status" (naturally cased mid-word; an uppercase one left a stray capital, "StatUs",
 // once menuOption() strips the brackets for the OLED); "Start"/"AP Mode" keep capitals. Case does not affect the key match (chr == 't' || 'T'), only looks.
-String ftpServerMenuDisp[] = { "Main Menu", "[S]tart", "Start ([A]P Mode)", "S[t]op", "Stat[u]s" };
+String ftpServerMenuDisp[] = { "Main Menu", "[S]tart", "Start ([A]P Mode)", "S[t]op", "Stat[u]s", "[W]eb Page" };
 
 void ftpServerMenu(bool arrow) {
   menuMode = MODE_FTPSERVER;
-  ftpServerMenuDisp[4] = String("Stat[u]s: ") + (ftpServerRunning ? "Started" : "Stopped");
-  showMenu("FTP Server", ftpServerMenuDisp, 5, (arrow?MENU_DISP:MENU_BOTH), 0, false);
+  // Status: Started / Stopped, then what runs with it: the web page, a Palm sharing (PalmShare, ftp_palm.h).
+  ftpServerMenuDisp[4] = String("Stat[u]s: ") + (ftpServerRunning ? "Started" : "Stopped")
+                         + (ftpWebRunning() ? ", web" : "") + (ftpServerRunning && palmShareActive() ? ", Palm" : "");
+  ftpServerMenuDisp[5] = String("[W]eb Page: ") + (webPage ? "On" : "Off");
+  showMenu("FTP Server", ftpServerMenuDisp, 6, (arrow?MENU_DISP:MENU_BOTH), 0, false);
 }
 
 void readSwitches()
@@ -827,7 +832,7 @@ void settingsLoop()
       }
       {
         uint8_t m = sasdTimeoutMin;
-        editExitTimer("SASD timeout (min)\n3, 5, 10 or 15", m);
+        editExitTimer("SASD timeout (min)\n1,2,3,5,10 or 15", m);
         if (sasdTimeoutValid(m)) sasdTimeoutMin = m;
       }
       writeSettings();
@@ -924,6 +929,19 @@ void ftpServerLoop()
     }
     else if (chr=='U'||chr=='u'||menuSel==4) // Status (informational only, no action)
     {
+      ftpServerMenu(false);
+    }
+    else if (chr=='W'||chr=='w'||menuSel==5) // Web Page on/off (ftp_web.h): its login is the FTP user and password, so it needs a password
+    {
+      if (!webPage && ftpPass.length() == 0) {
+        showMessage("Set an FTP password\nfirst (Config >\nFTP Setup)");
+        delay(2000);
+      } else {
+        webPage = webPage ? 0 : 1;
+        writeSettings();
+        ftpWebApply();
+      }
+      msgFlag = true;
       ftpServerMenu(false);
     }
     else if (serAvl>0)

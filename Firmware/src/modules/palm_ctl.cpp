@@ -5,6 +5,7 @@
 
 #include "log.h"
 #include "palm_ctl.h"
+#include "mode_timer.h"
 #include "sd_mount.h"
 #include "vdisk.h"
 #include "vdfs.h"
@@ -22,6 +23,7 @@
 #include "sd_usage.h"
 #include "sd_format.h"
 #include "wifi_setup.h"
+#include "ntp_time.h"
 #include <WiFi.h>
 #include <SD.h>
 #include <EEPROM.h>
@@ -29,6 +31,8 @@
 #include <esp_system.h>
 #if WIRSA_FEATURE_FTPSERVER
 #include "ftp_server.h"
+#include "ftp_palm.h"
+#include "ftp_web.h"
 #endif
 #if WIRSA_FEATURE_SLIP
 #include "slip_mode.h"
@@ -50,11 +54,15 @@ enum : uint8_t {
 };
 enum : uint8_t {
   ERR_NO_WIFI = 1, ERR_NO_SD = 2, ERR_NOT_BUILT = 3, ERR_NOT_A_MODE = 4,
-  ERR_BUSY = 5, ERR_BAD_REQUEST = 6, ERR_FAILED = 7
+  ERR_BUSY = 5, ERR_BAD_REQUEST = 6, ERR_FAILED = 7, ERR_FTP_STOPPED = 8
 };
 enum : uint16_t {
   FLAG_SCREENLESS = 0x0001,
   FLAG_SPEED = 0x0080,  // SPEED supported (dual-rate menu)
+  FLAG_SHARE = 0x0200,  // FTP takes op 2 SHARE / 3 UNSHARE (PalmShare, ftp_palm.h)
+  FLAG_WEB = 0x0400,    // the FTP mode's web page is built (ftp_web.h)
+  FLAG_TIME = 0x0800,   // SYSINFO takes op 1 TIME (ntp_time.h)
+  FLAG_WIFI_POWER = 0x1000,  // WIFI_SCAN takes op 1 WiFi off / 2 WiFi on
   // the flags of the modes that are built (FTP, HotSync, SASD, SLIP, BitWarden, CalDAV, Mesh) come from the mode table: modes.h
 };
 
@@ -73,7 +81,7 @@ uint8_t baudFromWire(uint8_t wire) {
 }
 
 uint8_t gBody[1024];   // request body (static: too big for the loop task's stack)
-uint8_t gOut[640];     // reply body
+uint8_t gOut[1024];    // reply body (a SHARE reply carries up to 960 bytes of an upload)
 char gPendingKey = 0;  // mode letter from ENTER_MODE, handed to the main menu
 int8_t gSdState = -1;  // last SD probe: -1 not tried, 0 no card, 1 card
 unsigned long gSdProbeMs = 0;
@@ -374,6 +382,10 @@ uint16_t buildFlags() {
 #if WIRSA_FEATURE_DUAL_BAUD
   f |= FLAG_SPEED;
 #endif
+#if WIRSA_FEATURE_FTPSERVER
+  f |= FLAG_SHARE | FLAG_WEB;
+#endif
+  f |= FLAG_TIME | FLAG_WIFI_POWER;
   return f;
 }
 
@@ -470,6 +482,15 @@ void sendStatus(char mode) {
     w.str(sdUsageText());
   }
   w.u8(sasdDiskMode);   // SASD disk setting (0 auto, 1 SD card, 2 virtual), after the SD text
+#if WIRSA_FEATURE_FTPSERVER
+  w.u8(ftpWebRunning() ? 1 : 0);    // web page running, after the SASD disk
+  w.u8(palmShareActive() ? 1 : 0);  // a Palm is sharing (PalmShare), and this one
+#else
+  w.u8(0);
+  w.u8(0);
+#endif
+  w.u32(ntpTimeUtc());     // WiRSa's clock, UTC seconds since 1970 (0 = not synced), after share
+  w.u32(ntpTimeAgeSec());  // seconds since its last NTP sync (0xFFFFFFFF = never), and this one
   reply((uint8_t) (CTL_STATUS + 0x20), gOut, w.len);
 }
 
@@ -553,8 +574,9 @@ void cfgGet() {
   w.u8(slipTimeoutMin);      // SLIP timeout, minutes - optional tail too
   w.u8(sasdDiskMode);        // SASD disk: 0 auto, 1 SD card, 2 virtual card - and this one
   w.u8(deepSleepMin);        // deep sleep delay, minutes (0 off) - and this one
-  w.u8(sasdTimeoutMin);      // SASD timeout, minutes (3, 5, 10, 15) - and this one
+  w.u8(sasdTimeoutMin);      // SASD timeout, minutes (1, 2, 3, 5, 10, 15) - and this one
   w.u8(wifiPulse);           // WiFi pulse: 0 always on, 1 15 s, 2 30 s, 3 1 min, 4 never - and this one
+  w.u8(webPage);             // the FTP mode's web page: 0 off, 1 on - and this one
   reply((uint8_t) (CTL_CFG_GET + 0x20), gOut, w.len);
 }
 
@@ -596,6 +618,13 @@ void cfgSet(size_t len) {
     uint8_t m = r.u8();
     if (wifiPulseValid(m)) wifiPulse = m;
   }
+  bool webChanged = false;
+  if (r.pos + 1 <= r.len) {   // web page - optional tail. On needs an FTP password (its login): without one it stays off
+    uint8_t m = r.u8();
+#if WIRSA_FEATURE_FTPSERVER
+    if (m <= 1 && !(m == 1 && ftpPass.length() == 0) && m != webPage) { webPage = m; webChanged = true; }
+#endif
+  }
 
   logSetLevel(logLevelFromWire(usb));
   dispOrientation = orient;
@@ -615,6 +644,9 @@ void cfgSet(size_t len) {
   serialSpeed = baudIdx;
   writeSettings();
   replyOk(CTL_CFG_SET);
+#if WIRSA_FEATURE_FTPSERVER
+  if (webChanged) ftpWebApply();   // start or stop it now if FTP is running
+#endif
 
   // The menu (and this link) move to the new rate once the reply is out -
   // same restart as baudLoop's.
@@ -810,11 +842,37 @@ static size_t buildSysText(char *o, size_t cap) {
   return n < cap ? n : cap;
 }
 
-void sendSys(size_t len) {
+// SYSINFO op 1 TIME (WiRSaCtl's Set Time): op u8, offset u32 (unused), server str, force u8 -> ok u8, synced u8, utc u32, age u32.
+// Syncs first when forced, never synced, or the server changed (waits up to 5 s); the server is saved.
+void sendTime(size_t len) {
   Reader r(gBody, len);
   (void) r.u8();
+  (void) r.u32();
+  String server = r.str();
+  uint8_t force = r.u8();
+  if (!r.ok) { replyErr(ERR_BAD_REQUEST, "Bad TIME"); return; }
+  if (WiFi.status() != WL_CONNECTED) { replyErr(ERR_NO_WIFI, "WiFi not connected"); return; }
+  // Only a fresh time is given out: a sync now (forced, never synced, a new server, or the last one over 2 h old: SNTP refreshes
+  // hourly) must succeed, else the last sync must be under 2 h old. WiFi without internet: no answer, synced 0, the Palm keeps its clock.
+  bool fresh;
+  if (force || !ntpTimeSynced() || (server.length() && server != ntpServer) || ntpTimeAgeSec() > 7200)
+    fresh = ntpTimeSyncNow(server, 5000);
+  else
+    fresh = true;
+  Writer w(gOut, sizeof(gOut));
+  w.u8(1);
+  w.u8(fresh ? 1 : 0);
+  w.u32(ntpTimeUtc());
+  w.u32(ntpTimeAgeSec());
+  reply((uint8_t) (CTL_SYSINFO + 0x20), gOut, w.len);
+}
+
+void sendSys(size_t len) {
+  Reader r(gBody, len);
+  uint8_t op = r.u8();
   uint32_t off = r.u32();
   if (!r.ok) { replyErr(ERR_BAD_REQUEST, "Bad SYSINFO"); return; }
+  if (op == 1) { sendTime(len); return; }
   static char text[2000];
   static size_t total = 0;
   if (off == 0) total = buildSysText(text, sizeof(text));
@@ -869,6 +927,14 @@ void handleMenuFrame(uint8_t type, size_t len, bool enc) {
     return;
   }
 
+#if WIRSA_FEATURE_FTPSERVER
+  // While a /Palm file operation waits for the Palm (ftp_palm.cpp runJob), only what cannot disturb it is answered.
+  if (palmShareBusy() && !(type == CTL_PING || type == CTL_STATUS || (type == CTL_FTP && len >= 1 && gBody[0] >= 2))) {
+    replyErr(ERR_BUSY, "A file transfer is running");
+    return;
+  }
+#endif
+
   bool changed = false;
   switch (type) {
     case CTL_PING:      sendPing(gBody, len, currentModeLetter()); break;
@@ -877,17 +943,52 @@ void handleMenuFrame(uint8_t type, size_t len, bool enc) {
       PhysicalSerial.flush();
       sdProbeAfterReply();
       break;
-    case CTL_WIFI_SCAN: sendScan(); break;
+    case CTL_WIFI_SCAN:
+    {
+      uint8_t op = len >= 1 ? gBody[0] : 0;   // 0 scan, 1 WiFi off, 2 WiFi on (FLAG_WIFI_POWER)
+      if (op == 0) sendScan();
+      else if (op == 1) {
+#if WIRSA_FEATURE_FTPSERVER
+        ftpServerStop();   // the FTP server (and a Palm's share) needs WiFi
+#endif
+        wifiPowerOff();
+        replyOk(CTL_WIFI_SCAN);
+        changed = true;
+      } else if (op == 2) {
+        if (wifiIsOff()) retryWiFi();   // already on: leave the link alone
+        replyOk(CTL_WIFI_SCAN);
+        changed = true;
+      } else {
+        replyErr(ERR_BAD_REQUEST, "Bad WIFI_SCAN op");
+      }
+    }
+      break;
     case CTL_WIFI_SET:  wifiSet(len); changed = true; break;
     case CTL_CFG_GET:   cfgGet(); break;
     case CTL_CFG_SET:   cfgSet(len); changed = true; break;
     case CTL_SECRETS:   secretsSet(len); changed = true; break;
     case CTL_FTP:
 #if WIRSA_FEATURE_FTPSERVER
-      if (len >= 1 && gBody[0]) ftpServerStart(false);
-      else ftpServerStop();
-      replyOk(CTL_FTP);
-      changed = true;
+    {
+      uint8_t op = len >= 1 ? gBody[0] : 0;   // 0 stop, 1 start, 2 SHARE, 3 UNSHARE (PalmShare, ftp_palm.h)
+      if (op == 2) {
+        if (!ftpServerRunning) { replyErr(ERR_FTP_STOPPED, "FTP is stopped"); break; }
+        size_t n = palmShareRequest(gBody, len, gOut, sizeof(gOut));
+        if (!n) { replyErr(ERR_BAD_REQUEST, "Bad SHARE"); break; }
+        reply((uint8_t) (CTL_FTP + 0x20), gOut, n);   // never "changed": the menu must not redraw on every poll
+      } else if (op == 3) {
+        palmShareUnshare();
+        replyOk(CTL_FTP);
+      } else if (op <= 1) {
+        if (op && wifiIsOff()) { replyErr(ERR_NO_WIFI, "WiFi is off"); break; }
+        if (op) ftpServerStart(false);
+        else ftpServerStop();
+        replyOk(CTL_FTP);
+        changed = true;
+      } else {
+        replyErr(ERR_BAD_REQUEST, "Bad FTP op");
+      }
+    }
 #else
       replyErr(ERR_NOT_BUILT, "FTP not built into this WiRSa");
 #endif
@@ -946,6 +1047,32 @@ bool menuFrame(HardwareSerial &io) {
   return ok;
 }
 
+#if WIRSA_FEATURE_HOTSYNC
+// Auto HotSync: a HotSync WAKE from the Palm at the main menu starts HotSync, as the H key would. The Palm sends WAKE at 9600, the menu's home rate (or the second receiver's), and repeats it every
+// ~2 s for ~20 s, so HotSync mode catches the next one. c: the byte just read from io. True: a whole SLP header for the desktop link (magic, sockets 3/3, type 2, checksum) arrived, and the rest of the
+// packet has been drained. False with c != the first magic byte: nothing was read. False otherwise: the bytes read are dropped, as the burst guard would have.
+bool hotsyncWakeSeen(HardwareSerial &io, int c) {
+  if (c != 0xBE || menuMode != MODE_MAIN) return false;
+  uint8_t h[10];
+  h[0] = 0xBE;
+  unsigned long t = millis();
+  for (int i = 1; i < 10;) {
+    if (io.available()) { h[i++] = (uint8_t) io.read(); t = millis(); }
+    else if (millis() - t > 30) return false;   // 30 ms without a byte: not a packet at this rate (one byte takes ~1 ms at 9600)
+    else yield();
+  }
+  uint8_t sum = 0;
+  for (int i = 0; i < 9; i++) sum += h[i];
+  if (h[1] != 0xEF || h[2] != 0xED || h[3] != 3 || h[4] != 3 || h[5] != 2 || h[9] != sum) return false;
+  unsigned long quiet = millis();
+  while (millis() - quiet < 30) {   // the WAKE's body and CRC
+    if (io.available()) { io.read(); quiet = millis(); } else yield();
+  }
+  LOGI("PalmCtl: HotSync WAKE from the Palm at the main menu - starting HotSync\r\n");
+  return true;
+}
+#endif
+
 // Burst guard on one port, for the byte c just read: it counts as a key only if the line was quiet for GUARD_MS before it and nothing but CR/LF follows within GUARD_MS. Otherwise the burst is drained
 // (stopping at a lead byte, so a control frame right behind the junk still gets through) and false returns. lastRx: that port's last-byte time.
 bool guardKey(HardwareSerial &io, unsigned long &lastRx, int c, bool logDrop) {
@@ -972,6 +1099,10 @@ bool guardKey(HardwareSerial &io, unsigned long &lastRx, int c, bool logDrop) {
   while (millis() - quiet < GUARD_MS) {
     if (io.available()) {
       if (io.peek() == RelayProto::CTL_LEAD) break;
+#if WIRSA_FEATURE_HOTSYNC
+      // Likewise a HotSync WAKE behind a stray byte (the Palm opening its port): stop at its first byte, so the next read starts on the header (hotsyncWakeSeen).
+      if (io.peek() == 0xBE && menuMode == MODE_MAIN) break;
+#endif
       io.read();
       drained++;
       quiet = millis();
@@ -999,6 +1130,14 @@ int listenKey(char &chr) {
     return 0;
   }
   int c = ListenSerial.read();
+#if WIRSA_FEATURE_HOTSYNC
+  if (c == 0xBE) {   // the menu is at another rate: a WAKE at 9600 arrives here (HotSync sets its own rate, so the menu's rate is left alone)
+    bool wake = hotsyncWakeSeen(ListenSerial, c);
+    gLastListenRx = millis();
+    if (wake) { chr = 'H'; return 1; }
+    if (menuMode == MODE_MAIN) return 0;   // bytes were read: dropped
+  }
+#endif
 #if WIRSA_FEATURE_AUTOBAUD
   if (phraseCommand(ListenSerial, c)) { gLastListenRx = millis(); return 0; }
 #endif
@@ -1041,6 +1180,19 @@ void menuBaudReset() {
 #endif
 }
 
+void palmCtlShareService() {
+  // The Palm line during a /Palm file operation (ftp_palm.cpp): control frames only. A key typed now is dropped, as in a mode.
+  while (PhysicalSerial.available()) {
+    if (PhysicalSerial.peek() == RelayProto::CTL_LEAD) {
+      PhysicalSerial.read();
+      menuFrame(PhysicalSerial);
+      gLastPhysRx = millis();
+    } else {
+      PhysicalSerial.read();
+    }
+  }
+}
+
 void palmCtlPoll() {
   if (menuMode == MODE_MAIN) {
     // One probe at boot so the first STATUS already knows. After that a missing card is
@@ -1059,7 +1211,7 @@ void palmCtlPoll() {
 #endif
 }
 
-int menuKey(char &chr) {
+static int menuKeyRead(char &chr) {
   if (gPendingKey && menuMode == MODE_MAIN) {
     chr = gPendingKey;
     gPendingKey = 0;
@@ -1095,6 +1247,17 @@ int menuKey(char &chr) {
   // Burst guard: one key, alone on the line (CR/LF after it is fine).
   int c = PhysicalSerial.read();
   hexDumpByte('R', (uint8_t) c);
+#if WIRSA_FEATURE_HOTSYNC
+  if (c == 0xBE) {
+    bool wake = hotsyncWakeSeen(PhysicalSerial, c);
+    gLastPhysRx = millis();
+#if WIRSA_FEATURE_DUAL_BAUD
+    if (wake) listenDiscard();   // the same WAKE, garbled at the other rate
+#endif
+    if (wake) { chr = 'H'; return 1; }
+    if (menuMode == MODE_MAIN) return 0;   // bytes were read: dropped
+  }
+#endif
 #if WIRSA_FEATURE_DUAL_BAUD && WIRSA_FEATURE_AUTOBAUD
   if (phraseCommand(PhysicalSerial, c)) { gLastPhysRx = millis(); return 0; }
 #endif
@@ -1102,6 +1265,12 @@ int menuKey(char &chr) {
   chr = (char) c;
   LOGV("PalmCtl: key 0x%02X from the Palm line\r\n", (unsigned) c);
   return 1;
+}
+
+int menuKey(char &chr) {
+  int r = menuKeyRead(chr);
+  if (r > 0) menuIdleKey();   // a key holds off the menu idle timer (mode_timer.h); control frames do not
+  return r;
 }
 
 bool palmCtlModeHook(char mode, bool exitAllowed, uint8_t maxRelayType) {

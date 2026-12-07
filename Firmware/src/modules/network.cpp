@@ -1,4 +1,5 @@
 #include "network.h"
+#include "ntp_time.h"
 #include "modes.h"
 #include "led.h"
 #include "globals.h"
@@ -42,6 +43,7 @@ static void wifiOnConnected() {
   WiFi.setSleep(false);
 #endif
 
+  ntpTimeStart();   // WiRSa's own clock from NTP (ntp_time.h); does not wait
   SerialPrint("CONNECTED TO "); SerialPrintLn(WiFi.SSID());
   SerialPrint("IP ADDRESS: "); SerialPrintLn(ipToString(WiFi.localIP()));
   // (A tcpServer used to listen here; nothing in the live firmware accepted from it, only the removed AT-command modem and telnet BBS logic did, so it and its settings are gone.)
@@ -171,7 +173,11 @@ static const char *wifiStatusName(wl_status_t st) {
   }
 }
 
+// Off from WiRSaCtl (wifiPowerOff): RAM only, so WiFi is on again after any restart (deep sleep's wake too).
+static bool wifiOff = false;
+
 void wifiBeginConnect(const char *connSsid, const char *connPassword) {
+  wifiOff = false;   // any connect turns WiFi back on (WiRSa's own WiFi Setup, a service's waitForWiFiConnection)
   wifiRegisterDisconnectLog();
   wl_status_t r = WiFi.begin(connSsid, connPassword);
 #if !defined(WIRSA_BOARD_T7S3)
@@ -237,6 +243,7 @@ static void wifiDisconnectEventHandler(arduino_event_id_t event, arduino_event_i
 }
 
 void maintainWiFi() {
+  if (wifiOff) return;                        // turned off from WiRSaCtl: no reconnects; the icon was drawn as "not connected"
   if (ssid == "" || password == "") return;  // not configured - nothing to maintain
 
   wifiRegisterDisconnectLog();
@@ -295,6 +302,7 @@ void maintainWiFi() {
 }
 
 void retryWiFi() {
+  if (wifiOff) { wifiOff = false; WiFi.mode(WIFI_STA); }   // "Retry WiFi" or WiRSaCtl's On: the radio comes back
   if (ssid == "" || password == "") return;  // nothing saved to retry
   // Drop any stale association first so the WiFi.begin() below re-associates and is not a no-op while still (weakly) connected. Resetting these statics is what maintainWiFi() does on a fresh
   // drop: wifiMgrLastBeginMs = 0 makes its next tick re-issue WiFi.begin() at once, wifiMgrGaveUp = false lets it retry, and wifiMgrTryingSinceMs = now restarts the icon's animate-or-"not found" window and the give-up window.
@@ -353,8 +361,24 @@ bool waitForWiFiConnection() {
   }
 }
 
-// Control link STATUS (palm_ctl.cpp): 0 no network set up, 1 connecting, 2 connected, 3 gave up retrying.
+// WiRSaCtl's WiFi Off (palm_ctl.cpp WIFI_SCAN op 1, which stops the FTP server first): the radio off and no reconnects until
+// retryWiFi(), any wifiBeginConnect(), or a restart.
+void wifiPowerOff() {
+  wifiOff = true;
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  wifiMgrWasConnected = false;
+  wifiMgrTrying = false;
+  wifiMgrGaveUp = false;
+  LOGI("WiFi: turned off from WiRSaCtl\r\n");
+  drawWifiStatusIcon();
+}
+
+bool wifiIsOff() { return wifiOff; }
+
+// Control link STATUS (palm_ctl.cpp): 0 no network set up, 1 connecting, 2 connected, 3 gave up retrying, 4 turned off.
 uint8_t wifiStateCode() {
+  if (wifiOff) return 4;
   if (WiFi.status() == WL_CONNECTED) return 2;
   if (ssid == "") return 0;
   return wifiMgrGaveUp ? 3 : 1;

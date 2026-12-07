@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include "globals.h"
 #include "serial_io.h"
+#include "mode_timer.h"
 
 #if WIRSA_FEATURE_PALMCTL
 
@@ -30,17 +31,20 @@ bool palmCtlRxPending();
 void menuBaudReset();
 // Once per loop() pass: the second receiver runs only in the menus.
 void palmCtlPoll();
+// During a /Palm file operation (ftp_palm.cpp): handle the control frames waiting on the Palm line (the Palm's SHAREs), drop anything else.
+void palmCtlShareService();
 
 #else
 
 inline int menuKey(char &chr) {
-  if (SerialAvailable() > 0) { chr = (char) SerialRead(); return 1; }
+  if (SerialAvailable() > 0) { chr = (char) SerialRead(); menuIdleKey(); return 1; }
   return 0;
 }
 inline bool palmCtlModeHook(char, bool, uint8_t) { return false; }
 inline uint32_t menuBaud() { return (uint32_t) bauds[serialSpeed]; }
 inline void menuBaudReset() {}
 inline void palmCtlPoll() {}
+inline void palmCtlShareService() {}
 
 #endif
 

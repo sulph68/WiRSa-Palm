@@ -402,5 +402,6 @@ void loop()
 #endif
   palmCtlPoll();
 
+  menuIdlePoll();             // a menu screen left idle goes back to the main menu (mode_timer.h)
   Modes::runLoop(menuMode);   // the loop of the running mode (modes.h)
 }

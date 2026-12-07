@@ -19,6 +19,7 @@
 #include "sasd_rx.h"
 #include "vdisk.h"
 #include "settings.h"      // sasdDiskMode
+#include "bkp_copy.h"      // Bkp1 card copy (off unless a Bkp1 Diff backup turns it on)
 
 #define R_OK_STAT 0   // matches modem.cpp's own resultCodes_t enum (R_OK_STAT==0);
                        // local define, to avoid pulling in that private enum (as slip_mode.cpp does)
@@ -96,6 +97,15 @@ static bool         sasdVirtual = false;     // serving the flash virtual card (
 static uint32_t sasdSecCount() { return sasdVirtual ? vdiskSectors() : (uint32_t) SD.numSectors(); }
 static bool sasdRd(uint8_t *buf, uint32_t sec) { return sasdVirtual ? vdiskRead(buf, sec, 1) : SD.readRAW(buf, sec); }
 static bool sasdWr(uint8_t *buf, uint32_t sec) { return sasdVirtual ? vdiskWrite(buf, sec, 1) : SD.writeRAW(buf, sec); }
+// Bkp1 card copy (bkp_copy.h) uses the same sector source.
+static bool bkcIoRd(void *, uint32_t lba, uint8_t *b) { return sasdRd(b, lba); }
+static bool bkcIoWr(void *, uint32_t lba, const uint8_t *b) { return sasdWr((uint8_t *) b, lba); }
+static bool bkcIoFlush(void *) { return sasdVirtual ? vdiskFlush() : true; }
+static uint32_t bkcIoMs(void *) { return (uint32_t) millis(); }
+static void bkcIoLog(void *, int level, const char *m) {
+  if (level == 2) LOGW("SASD: %s\r\n", m); else if (level == 1) LOGV("SASD: %s\r\n", m); else LOGI("SASD: %s\r\n", m);
+}
+static const BkcIo sasdBkcIo = { bkcIoRd, bkcIoWr, bkcIoFlush, bkcIoMs, bkcIoLog, NULL };
 static uint64_t     sasdTotalBytes = 0, sasdUsedBytes = 0;
 // FAT32 direct-scan state (see sasdParseFat32Layout): SD.usedBytes() cannot be used for the refresh.
 static bool         sasdFat32Ready = false;
@@ -250,6 +260,7 @@ static void sasdDispatchCommand(uint8_t tid, uint8_t flags, uint16_t ofst,
   switch (cmd) {
     case SASD_CMD_PING: {
       if (len != 32) return;   // sizeof(SdPingData) = cmd(1) + garbage[31]
+      bkcSession();            // the Palm's driver (re)connects: a Bkp1 card copy of the old session stops here
       uint8_t reply[32];
       memcpy(reply, data, 32);
       reply[0] = SASD_RSP_PONG;
@@ -259,6 +270,7 @@ static void sasdDispatchCommand(uint8_t tid, uint8_t flags, uint16_t ofst,
 
     case SASD_CMD_GET_INFO: {
       if (len != 1) return;
+      bkcSession();
       // SdInfoData: cmd 1, manuf 1, oem 2, numBlocks 4, flags 4, snum 4, hwVers 1, fwVers 3 = 20 bytes, big-endian.
       uint8_t info[20] = {0};
       info[0] = SASD_RSP_INFO;
@@ -350,7 +362,7 @@ static void sasdDispatchCommand(uint8_t tid, uint8_t flags, uint16_t ofst,
       static uint8_t blockBuf[1 + SASD_BLOCK_SIZE];
       blockBuf[0] = SASD_NOTICE_XFER;
       sdActivity();
-      if (!sasdRd(blockBuf + 1, secNow)) {
+      if (!bkcRead(secNow, blockBuf + 1) && !sasdRd(blockBuf + 1, secNow)) {   // bkcRead: a Bkp1 card-copy status sector (only while a Diff backup has it on)
         sasdProtoErrors++;
         if (logOn(LOG_WARN)) { logPrintf(LOG_WARN, "SASD: SD read FAILED at sector %lu\r\n", (unsigned long) secNow); }
         sasdSendError(tid, flags, ofst, SASD_ERR_CARD);
@@ -374,9 +386,11 @@ static void sasdDispatchCommand(uint8_t tid, uint8_t flags, uint16_t ofst,
         logPrintf(LOG_VERBOSE, "SASD: dupe XFER (tid=%u) - Palm didn't see our last ack in time\r\n", tid);
       }
 
+      bool stored = false;
+      uint32_t secNow = 0;
       if (!isDupe) {
         if (sasdOp.doneSec >= sasdOp.numSec) { sasdSendError(tid, flags, ofst, SASD_ERR_SEQ2); return; }
-        uint32_t secNow = sasdOp.firstSec + sasdOp.doneSec++;
+        secNow = sasdOp.firstSec + sasdOp.doneSec++;
         sdActivity();
         if (!sasdWr((uint8_t *)(data + 1), secNow)) {
           sasdProtoErrors++;
@@ -393,12 +407,14 @@ static void sasdDispatchCommand(uint8_t tid, uint8_t flags, uint16_t ofst,
         }
         sasdActivitySec = secNow;
         sasdMarkFileActivity();
+        stored = true;
         if (sasdOp.doneSec == sasdOp.numSec && logOn(LOG_VERBOSE)) {
           logPrintf(LOG_VERBOSE, "SASD: WRITE complete - %lu sector(s)\r\n", (unsigned long) sasdOp.numSec);
         }
       }
       uint8_t ok = SASD_RSP_OK;
       sasdSendAck(tid, flags, ofst, &ok, 1);
+      if (stored) bkcWritten(secNow, data + 1);   // after the ack: a 16-byte compare unless it is a Bkp1 request
       break;
     }
 
@@ -638,6 +654,7 @@ void enterSasdMode() {
   sasdOp.op = SASD_OP_NONE;
   sasdOp.firstSec = sasdOp.numSec = sasdOp.doneSec = 0;
   sasdHavePrevTid = false;
+  bkcBegin(&sasdBkcIo, sasdSecCount());   // Bkp1 card copy: off until a Diff backup starts it
   sasdActivitySec = 0;
   sasdBytesIn = sasdBytesOut = 0;
   sasdCrcErrors = sasdProtoErrors = 0;
@@ -690,6 +707,7 @@ void exitSasdMode() {
   }
 
   sasdOp.op = SASD_OP_NONE;
+  bkcEnd();                                // a Bkp1 card copy stops here (before the virtual card closes)
   if (sasdVirtual) { vdiskClose(); sasdVirtual = false; }
 
   // Leftover SASD bytes leaked into the next mode and were read as menu keystrokes. The Palm does not know WiRSa left and keeps sending for a while, and flush() drains only TX,
@@ -773,6 +791,11 @@ void sasdLoop() {
       LOGI("SASD: no byte from the Palm for %lu min (%lu byte(s) seen since entry)\r\n", (now - sasdLastRxMs) / 60000UL, (unsigned long) sasdRxByteCount);
     }
   }
+
+  // Bkp1 card copy: a slice of work only between packets (nothing waiting, no packet half received), so a Palm packet waits at most one slice. While it is on, it counts as
+  // card activity: the capacity scan waits until 10 s after it ends (and then counts what it wrote).
+  if (sasdRx.state == SasdRx::SYNC && !PhysicalSerial.available()) bkcPoll();   // off: returns at once
+  if (bkcActive()) sasdMarkFileActivity();
 
   // The capacity scan is a full FAT walk: only after the card has been quiet (no CTS/XFER) for 15 s, so it cannot stall sasdLoop() into a Palm timeout, and once per idle period.
   if (sasdIsIdleEnoughToScan()) {

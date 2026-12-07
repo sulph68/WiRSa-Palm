@@ -30,7 +30,11 @@ bool waitForWiFiConnection();
 // maintainWiFi() also calls it on a timer, whatever menuMode, so the "searching" animation advances with no button pressed.
 void drawWifiStatusIcon();
 
-// Control link STATUS: 0 no network set up, 1 connecting, 2 connected, 3 gave up retrying.
+// WiRSaCtl's WiFi Off: radio off, no reconnects. On again with retryWiFi(), any wifiBeginConnect(), or a restart (not saved).
+void wifiPowerOff();
+bool wifiIsOff();
+
+// Control link STATUS: 0 no network set up, 1 connecting, 2 connected, 3 gave up retrying, 4 turned off.
 uint8_t wifiStateCode();
 
 #endif // NETWORK_H

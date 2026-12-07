@@ -176,6 +176,14 @@ With a node set to background (only one is), WiRSa reaches that node by itself: 
 Palm traffic at the main menu. It was built for the Palm line wake (GPIO3, wired to the Palm RX on GPIO44, wakes on a start
 bit); with background checks on, a timer is armed too.
 
+- **The Palm TX line in the sleep:** `deepSleepEnter()` stops the UART, drives the TX pin (`TXD2`) high and holds it
+  (`gpio_hold_en` + `gpio_deep_sleep_hold_en`), so the MAX3232 keeps the Palm's RX at MARK, about −5.3 V. `deepSleepBoot()`
+  keeps the pin high as a plain output and releases the hold before `PhysicalSerial.begin()` takes it over.
+  - Without the hold, the pin floats and the MAX3232 drives SPACE (+5 V, a break) into the Palm for the whole sleep. After a
+    long sleep that left the Palm's receiver deaf until the Palm was taken off the connector (see `README-Palm.md`, HotSync
+    mode, Notes).
+  - Both sleeps get the hold: the Sleep timeout and the timed sleep between background checks. Any new sleep or low-power
+    path must keep TX at MARK too.
 - **Idle time:** counted from the last real activity (Palm bytes, USB console, a mode, FTP). A background check is not
   activity, so the clock runs across the checks, but a running check holds the sleep until it has ended.
 - **Before sleeping:** the texts the SD card does not hold yet are written to it, or into the RTC ring when there is no

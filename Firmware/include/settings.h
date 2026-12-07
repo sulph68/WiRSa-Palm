@@ -26,7 +26,7 @@ extern uint8_t slipTimeoutMin;
 bool slipTimeoutValid(uint8_t minutes);
 
 // SASD goes back to the main menu after this many minutes with nothing heard from the Palm (Config > Exit Timers / WiRSaCtl Setup).
-// One of 3, 5, 10, 15. The Palm's SASD driver holds the serial port while it works, so WiRSaCtl cannot end SASD from the Palm.
+// One of 1, 2, 3, 5, 10, 15. The Palm's SASD driver holds the serial port while it works, so WiRSaCtl cannot end SASD from the Palm.
 #define SASD_TIMEOUT_DEFAULT  3
 extern uint8_t sasdTimeoutMin;
 bool sasdTimeoutValid(uint8_t minutes);
@@ -45,6 +45,11 @@ bool deepSleepValid(uint8_t minutes);
 // Boot, a connect and a drop are shown whatever the setting (led.h).
 enum { WIFI_PULSE_ALWAYS = 0, WIFI_PULSE_15S = 1, WIFI_PULSE_30S = 2, WIFI_PULSE_1MIN = 3, WIFI_PULSE_NEVER = 4, WIFI_PULSE_DEFAULT = WIFI_PULSE_30S };
 extern uint8_t wifiPulse;
+// The FTP mode's web page (ftp_web.h): 0 off (the default), 1 on. It runs only while FTP runs, and only with an FTP password set.
+extern uint8_t webPage;
+// NTP server for WiRSa's own clock (ntp_time.h); blank = pool.ntp.org. WiRSaCtl sets it with its time request.
+#define NTP_SERVER_MAX 63
+extern String ntpServer;
 bool wifiPulseValid(uint8_t mode);
 
 #endif // SETTINGS_H

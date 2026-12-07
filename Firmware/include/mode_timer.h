@@ -23,4 +23,11 @@ void modeTimerSessionActive(ModeExitTimer &t);  // a frame of the mode's own pro
 void modeTimerSessionEnded(ModeExitTimer &t);   // BYE, or the session went quiet
 bool modeTimerExpired(const ModeExitTimer &t);  // time to go back to the main menu?
 
+// Menu idle timer: a menu screen other than the main menu (Config and its screens, Utilities, FTP Server, WiFi Setup) goes
+// back to the main menu after modeUnusedExitSec without a key or a button (0 = never), so the Palm's auto HotSync and
+// typed mode letters, which only the main menu takes, work again. Control frames do not count as use. Leaving the FTP
+// Server menu does not stop the server.
+void menuIdleKey();    // a menu key was read (menuKey)
+void menuIdlePoll();   // once per loop() pass
+
 #endif // MODE_TIMER_H

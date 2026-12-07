@@ -19,6 +19,7 @@
 #include "sd_mount.h"
 #include "vdisk.h"
 #include "vdfs.h"
+#include "soc/gpio_periph.h"   // GPIO_PIN_MUX_REG + PIN_INPUT_ENABLE: the line diagnostic reads back the TX pin
 
 // The disk HotSync installs from (the Disk setting, settings.h), chosen by hotsyncPrepareDisk() at mode start.
 static fs::FS *hsFs = &SD;
@@ -389,6 +390,104 @@ static uint8_t hsNextTid() {
   return hsTxTid;
 }
 
+// ---- Line diagnostic (VERBOSE only): edges on the RX and TX pins after the rate switch, and a one-time probe of the other rates when the first request after it
+// goes unanswered. Index 0 = RX (from the Palm), 1 = TX (to the Palm). The shortest gap between two edges is about one bit time at the rate on that wire. ----
+static const uint32_t kHsStdRates[] = { 9600, 19200, 38400, 57600, 115200 };
+static volatile uint32_t hsEdgeN[2], hsEdgeMin[2], hsEdgeLast[2];
+static bool hsEdgeOn = false;
+static bool hsProbePending = false;   // armed at connect when the monitor runs; the first request that needs a 4th try runs the probe
+
+static inline uint32_t IRAM_ATTR hsCycles() {
+  uint32_t c;
+  __asm__ __volatile__("rsr %0, ccount" : "=a"(c));
+  return c;
+}
+static inline void IRAM_ATTR hsEdge(int i) {
+  uint32_t t = hsCycles();
+  if (hsEdgeN[i]) { uint32_t g = t - hsEdgeLast[i]; if (g < hsEdgeMin[i]) hsEdgeMin[i] = g; }
+  hsEdgeLast[i] = t;
+  hsEdgeN[i]++;
+}
+static void IRAM_ATTR hsRxEdgeIsr() { hsEdge(0); }
+static void IRAM_ATTR hsTxEdgeIsr() { hsEdge(1); }
+
+static void hsEdgeReset() {
+  noInterrupts();
+  for (int i = 0; i < 2; i++) { hsEdgeN[i] = 0; hsEdgeMin[i] = 0xFFFFFFFFu; }
+  interrupts();
+}
+static void hsEdgeStart() {
+  if (hsEdgeOn || !logOn(LOG_VERBOSE)) return;
+  hsEdgeReset();
+  PIN_INPUT_ENABLE(GPIO_PIN_MUX_REG[TXD2]);   // read back the TX pin; the UART keeps driving it
+  attachInterrupt(digitalPinToInterrupt(RXD2), hsRxEdgeIsr, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(TXD2), hsTxEdgeIsr, CHANGE);
+  hsEdgeOn = true;
+}
+static void hsEdgeStop() {
+  if (!hsEdgeOn) return;
+  detachInterrupt(digitalPinToInterrupt(RXD2));
+  detachInterrupt(digitalPinToInterrupt(TXD2));
+  hsEdgeOn = false;
+}
+// Logs the edges seen since the last report and starts a new count.
+static void hsEdgeReport(const char *when) {
+  if (!hsEdgeOn) return;
+  uint32_t mhz = getCpuFrequencyMhz();
+  noInterrupts();
+  uint32_t n[2] = { hsEdgeN[0], hsEdgeN[1] }, mn[2] = { hsEdgeMin[0], hsEdgeMin[1] };
+  interrupts();
+  hsEdgeReset();
+  char part[2][64];
+  for (int i = 0; i < 2; i++) {
+    if (n[i] < 2) { snprintf(part[i], sizeof(part[i]), "%lu edge(s)", (unsigned long) n[i]); continue; }
+    uint32_t ns = (uint32_t) ((uint64_t) mn[i] * 1000 / mhz);
+    uint32_t near = 0;
+    for (uint32_t r : kHsStdRates) {
+      uint32_t bit = 1000000000UL / r;
+      if (ns * 10 >= bit * 7 && ns * 10 <= bit * 13) near = r;   // within 30% of one bit
+    }
+    snprintf(part[i], sizeof(part[i]), "%lu edges, shortest %lu.%02lu us (%s%lu)", (unsigned long) n[i],
+             (unsigned long) (ns / 1000), (unsigned long) (ns % 1000 / 10), near ? "~" : "no std rate, ", (unsigned long) (near ? near : 1000000000UL / (ns ? ns : 1)));
+  }
+  logPrintf(LOG_VERBOSE, "HotSync: line %s - RX: %s; TX: %s\r\n", when, part[0], part[1]);
+}
+
+// Sends the unanswered packet once at each other rate and listens 800 ms after each: which rate the Palm answers at is the rate it is listening at. Diagnostic only:
+// the line goes back to the session rate afterwards and the resends carry on.
+static void hsRateProbe(uint8_t dstSlk, uint8_t srcSlk, uint8_t tid, const uint8_t *pkt, uint16_t len) {
+  uint32_t home = PhysicalSerial.baudRate();   // the UART reports the rate it really runs at (115211 for 115200)
+  hsEdgeReport("before probe");
+  uint32_t heard = 0;
+  for (uint32_t r : kHsStdRates) {
+    if (r * 100 >= home * 98 && r * 100 <= home * 102) continue;   // the session rate itself
+    PhysicalSerial.flush();
+    PhysicalSerial.updateBaudRate(r);
+    delay(20);
+    while (PhysicalSerial.available()) PhysicalSerial.read();
+    hsSlkSend(dstSlk, srcSlk, PKT_TYP_HOTSYNC, tid, pkt, len);
+    unsigned long deadline = millis() + 800;
+    uint8_t gDst, gSrc, gTyp, gTid;
+    static uint8_t rx[FRAG_HDR_LEN + FRAG_MAX_CHUNK_SZ];
+    uint16_t rxLen = 0;
+    bool got = hsSlkRecvOne(&gDst, &gSrc, &gTyp, &gTid, rx, sizeof(rx), &rxLen, deadline);
+    char when[40];
+    snprintf(when, sizeof(when), "probe at %lu", (unsigned long) r);
+    hsEdgeReport(when);
+    if (got) {
+      LOGW("HotSync: probe - the Palm answered at %lu baud (typ=%u tid=%u frag=%u len=%u), session rate was %lu\r\n", (unsigned long) r, gTyp, gTid,
+           rxLen ? rx[0] : 0, rxLen, (unsigned long) home);
+      heard = r;
+      break;
+    }
+  }
+  if (!heard) LOGW("HotSync: probe - no answer at any other rate (session rate %lu)\r\n", (unsigned long) home);
+  PhysicalSerial.flush();
+  PhysicalSerial.updateBaudRate(home);
+  delay(20);
+  while (PhysicalSerial.available()) PhysicalSerial.read();
+}
+
 // ---- frag.c layer: multi-fragment PADP-style reliability ----
 
 // Sends one fragment and waits (resending) for its ACK.
@@ -407,6 +506,11 @@ static bool hsFragSendChunk(uint8_t dstSlk, uint8_t srcSlk, uint8_t tid,
     if (attempt > 0 && logOn(LOG_VERBOSE)) {
       logPrintf(LOG_VERBOSE, "HotSync: resend attempt %u/%u (tid=%u flags=0x%02x ofst=%u len=%u)\r\n",
                      (unsigned) attempt + 1, (unsigned) FRAG_MAX_RESENDS, tid, flags, ofstField, len);
+    }
+    if (attempt > 0) hsEdgeReport("no ack");
+    if (attempt == 3 && hsProbePending) {
+      hsProbePending = false;
+      hsRateProbe(dstSlk, srcSlk, tid, out, pos);
     }
     hsSlkSend(dstSlk, srcSlk, PKT_TYP_HOTSYNC, tid, out, pos);
 
@@ -1274,20 +1378,31 @@ static bool hsRunSession(const uint8_t *wakePayload, uint16_t wakeLen) {
   hsDrawHeader();
   hsSetState("Connected");
   LOGI("HotSync: connected at %lu baud\r\n", (unsigned long) br);
+  LOGV("HotSync: UART rate now %lu (asked %lu)\r\n", (unsigned long) PhysicalSerial.baudRate(), (unsigned long) br);
+  hsEdgeStart();
+  hsProbePending = hsEdgeOn;   // VERBOSE only, like the monitor
   hsInstalledCount = hsSkippedCount = 0;
   hsSessionStartMs = millis();
 
-  if (!hsOpenConduit() && logOn(LOG_WARN)) logPrintf(LOG_WARN, "HotSync: OpenConduit failed (continuing)");
-
-  uint32_t romVer = 0;
-  hsGetSysInfo(&romVer);  // best-effort: some devices refuse later requests without it; the value is unused
-
-  hsSetState("Syncing");
   bool anyFail = false;
-  hsInstallWalk(&anyFail);
+  // A refused OpenConduit (an error reply) leaves the link up and the install goes on; no answer at all means the Palm has gone, and nothing more is sent.
+  if (!hsOpenConduit()) LOGW("HotSync: OpenConduit failed%s\r\n", hsLinkDead ? " - no answer, install skipped" : " (continuing)");
+  hsProbePending = false;
+  hsEdgeReport(hsLinkDead ? "at give-up" : "after OpenConduit");
+  hsEdgeStop();   // the ISRs would load the CPU through a whole install at 115200
+
+  if (!hsLinkDead) {
+    uint32_t romVer = 0;
+    hsGetSysInfo(&romVer);  // best-effort: some devices refuse later requests without it; the value is unused
+  }
+  if (!hsLinkDead) {
+    hsSetState("Syncing");
+    hsInstallWalk(&anyFail);
+  }
 
   bool lost = hsLinkDead;
   if (lost) {
+    anyFail = true;   // the summary line says WITH ERRORS even when nothing was tried
     LOGW("HotSync: the Palm stopped answering - no EndSync, back to waiting\r\n");
   } else {
     bool endOk = hsEndSync(anyFail ? HS_END_CAUSE_OTHER : HS_END_CAUSE_NORMAL);

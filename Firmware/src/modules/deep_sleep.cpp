@@ -17,6 +17,7 @@
 #include <esp_sleep.h>
 #include <esp_system.h>
 #include <driver/rtc_io.h>
+#include <driver/gpio.h>
 
 namespace {
 
@@ -95,6 +96,13 @@ void sleepNow() {
 
 void deepSleepEnter(uint64_t timerUs) {
   gFastMagic = kFastMagic;
+  // Left alone, the TX pin floats in the sleep and the MAX3232 reads it as low: the Palm's RX then sits at the SPACE level (a break) for the whole sleep, which
+  // can leave the Palm's receiver deaf after it until the Palm is taken off the connector. Hold the pin at the idle level (MARK) instead; deepSleepBoot() lets go.
+  PhysicalSerial.end();
+  pinMode(TXD2, OUTPUT);
+  digitalWrite(TXD2, HIGH);
+  gpio_hold_en((gpio_num_t) TXD2);
+  gpio_deep_sleep_hold_en();
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_FAST_MEM, ESP_PD_OPTION_ON);
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_SLOW_MEM, ESP_PD_OPTION_ON);
   rtc_gpio_init(kWakePin);
@@ -114,6 +122,10 @@ void deepSleepBoot() {
     return;
   }
   rtc_gpio_deinit(kWakePin);
+  // The TX pin was held at MARK through the sleep: keep it there as a plain output until PhysicalSerial.begin() takes it over.
+  pinMode(TXD2, OUTPUT);
+  digitalWrite(TXD2, HIGH);
+  gpio_hold_dis((gpio_num_t) TXD2);
   gWakes++;
   LOGI("Deep sleep: woke by %s (wake %lu); fast RTC memory %s\r\n", causeName(esp_sleep_get_wakeup_cause()),
        (unsigned long) gWakes, gFastMagic == kFastMagic ? "kept" : "LOST");
