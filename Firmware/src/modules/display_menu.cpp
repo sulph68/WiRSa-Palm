@@ -272,7 +272,17 @@ void orientationMenu(bool arrow) {
   showMenu("DISPLAY", orientationMenuDisp, 2, (arrow?MENU_DISP:MENU_BOTH), dispOrientation);
 }
 
+// The Baud Rate screen also sets PT Baud (Config > PT Baud): same list, same keys, its own title and value.
+static bool gBaudForPt = false;
+
+void ptBaudMenu(bool arrow) {
+  gBaudForPt = true;
+  menuMode = MODE_SETBAUD;
+  showMenu("PT BAUD", baudDisp, BAUDS_COUNT, (arrow?MENU_DISP:MENU_NUM), ptBaudIdx);
+}
+
 void baudMenu(bool arrow) {
+  if (gBaudForPt) { ptBaudMenu(arrow); return; }
   menuMode = MODE_SETBAUD;
 #if WIRSA_FEATURE_PALMCTL && WIRSA_FEATURE_DUAL_BAUD
   showMenu("MAX BAUD RATE", baudDisp, BAUDS_COUNT, (arrow?MENU_DISP:MENU_NUM), serialSpeed);
@@ -460,6 +470,7 @@ void baudLoop()
     menuSel = menuIdx;
   }
   else if (BTNBK) { //BACK
+    gBaudForPt = false;
     settingsMenu(false);
   }
   waitSwitches();
@@ -470,6 +481,14 @@ void baudLoop()
     SerialPrint(chr);
   }
 
+  if (gBaudForPt && (menuSel > -1 || (serAvl > 0 && ((chr >= 'A' && chr < 'A' + BAUDS_COUNT) || (chr >= 'a' && chr < 'a' + BAUDS_COUNT))))) {
+    ptBaudIdx = menuSel > -1 ? menuSel : (chr >= 'a' ? chr - 'a' : chr - 'A');
+    writeSettings();
+    SerialPrintLn("\r\nPT Baud: " + String(bauds[ptBaudIdx]));
+    gBaudForPt = false;
+    settingsMenu(false);
+    return;
+  }
   if (menuSel>-1)
   {
     serialSpeed = menuIdx;
@@ -806,6 +825,12 @@ void settingsLoop()
     {
       baudMenu(false);
     }
+#if WIRSA_FEATURE_PASSTHRU
+    else if (chr=='D'||chr=='d'||menuSel==smIdxPtBaud)  // PT Baud (D: B is Baud Rate)
+    {
+      ptBaudMenu(false);
+    }
+#endif
     else if (chr=='O'||chr=='o'||menuSel==smIdxOrientation)
     {
       orientationMenu(false);
@@ -835,8 +860,20 @@ void settingsLoop()
         editExitTimer("SASD timeout (min)\n1,2,3,5,10 or 15", m);
         if (sasdTimeoutValid(m)) sasdTimeoutMin = m;
       }
+#if WIRSA_FEATURE_PASSTHRU
+      {
+        uint8_t m = ptTimeoutMin;
+        editExitTimer("PT timeout (min)\n0,1,3,5,15 or 30", m);
+        if (ptTimeoutValid(m)) ptTimeoutMin = m;
+      }
+#endif
       writeSettings();
-      SerialPrintLn("\r\nExit timers: unused " + String(modeUnusedExitSec) + " s, after session " + String(modeAfterExitSec) + " s, SLIP " + String(slipTimeoutMin) + " min");
+      SerialPrintLn("\r\nExit timers: unused " + String(modeUnusedExitSec) + " s, after session " + String(modeAfterExitSec) + " s, SLIP " + String(slipTimeoutMin) + " min, SASD "
+                    + String(sasdTimeoutMin) + " min"
+#if WIRSA_FEATURE_PASSTHRU
+                    + ", PT " + (ptTimeoutMin ? String(ptTimeoutMin) + " min" : String("off"))
+#endif
+                    );
       settingsMenu(false);
     }
     else if (chr=='F'||chr=='f'||menuSel==smIdxFactoryReset)

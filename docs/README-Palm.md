@@ -225,6 +225,10 @@ sibling `PALM/PROGRAMS/INSTALLED/` folder** (created automatically if it doesn't
 won't be found in `INSTALL` — and won't reinstall — on the next sync. To install an updated version of
 something later, just drop the new file back into `INSTALL`.
 
+**Web clipping applications (`.PQA`)** in `INSTALL` are installed too, after the `.PDB` files, and moved to `INSTALLED` like the
+others (a `.pqa` is a record database; the kind comes from the file's header, not its name). They need a Clipper on the Palm
+to open. `.PQA` files in the SASD folder are ignored.
+
 Within either folder, `.PRC` files install before `.PDB` files. Hidden files and macOS resource-fork
 sidecar files (anything starting with a `.`, like `._SomeApp.prc`) are automatically skipped — they
 won't get installed by mistake.
@@ -602,7 +606,7 @@ always shown. The server starts as long as one of them is available. A file put 
 A third folder, **`Palm`**, is always listed (the Palm share, 2026-11-23). While no Palm shares it holds one read-only
 `README.md` with the steps. A Palm shares while **WiRSaCtl** is open on it, the FTP server runs and its Setup > FTP Setup > Share
 has **Upload** or **Dnload** ticked; `/Palm` then lists that Palm's RAM databases as `<name>.pdb` / `<name>.prc`: download one to
-copy it, upload a `.pdb`/`.prc` to install it on the Palm, delete one to delete the database. Upload (and delete) and download can
+copy it, upload a `.pdb`, `.prc` or `.pqa` to install it on the Palm (a web clipping application on the Palm is listed as a `.pdb`), delete one to delete the database. Upload (and delete) and download can
 each be switched off on the Palm. The Palm talks to WiRSa over the control link (Protocol-wire.md 12.1) while WiRSa sits at the main
 menu or the FTP Server menu; no other mode is started. `/Palm` follows the Palm within 3 s of it stopping (leaving WiRSaCtl);
 the FTP server keeps running. Files up to 4 MB, at the speed WiRSaCtl uses (about 8 KB/s at 115200). Design: palmos_sdk `apps/PalmShare.md`; code: `ftp_palm.cpp`.
@@ -706,6 +710,23 @@ WiFi Setup) goes back to the main menu after the "Unused mode exit" time (defaul
 pressed. Only the main menu takes the Palm's auto HotSync and typed mode letters, so a screen left open no longer blocks them.
 WiRSaCtl's requests do not count as use. Leaving the FTP Server menu does not stop the server.
 
+### Web Clipping through a TLS tunnel (`pqa` branch)
+
+While the SLIP Gateway runs, every TCP connection the Palm makes to **port 5002** (the Web Clipping proxy port) is wrapped in TLS before it leaves WiRSa. Nothing is set on WiRSa: the Palm's Clipper keeps the proxy address it already has (an IP address or a name, port 5002), and the same applies on a LAN or across the internet. Port 5002 is therefore reserved while SLIP runs. Up to **4** sessions run at once (mbedTLS uses PSRAM: about 36 KB of PSRAM and 3 KB of internal RAM each).
+
+The proxy is `palm-proxy.py` (palmos_sdk, `hackmaster_y2035/apps/webclip`): one script, one port.
+
+**Trusting the proxy**, in this order:
+1. The proxy's certificate chains to a `.pem` file in `/WebClip/certs/` on the **SD card** or the **virtual card** (`ESP32`), and, if it has a name, matches it: no prompt. `CA.pem` (the Mozilla roots, `Firmware/certs/CA.pem`) belongs on the virtual card so it lives in flash and can be updated. Add your own root, or a self-signed proxy certificate, as another `.pem` file in the same folder. With only an IP address, the certificate itself must be one of the installed files.
+2. Otherwise the key is **pinned on first use**: the Clipper shows a **Trust this proxy?** page with the proxy key (8 groups of 4 hex digits, the same as `palm-proxy.py fingerprint` prints). Trust stores it (NVS); Cancel does not. A later, different key shows **Proxy key changed** and is refused until the page is confirmed twice (Replace key, then confirm).
+3. Pins are forgotten after a power-on or the reset button, and kept across deep-sleep wakes. A CA-verified proxy never shows the page.
+
+**Admission** is the proxy owner's choice (`--admit open | window | list`). WiRSa behaves the same in all three: it holds a key pair, sends the public key inside the TLS session, and replaces it with a fresh one after every admitted session (the key rotates; a lost reply does not lock the device out). Nothing is typed anywhere.
+
+**Sessions resume:** WiRSa keeps the last TLS session per proxy for 20 minutes, so a request after the first costs about 20 to 40 ms of handshake instead of about 650 ms.
+
+Pages up to 32,000 bytes are sent to the Clipper (a 43 KB page crashed a real Palm V); a longer page is cut with a note saying so. The build flag `WIRSA_FEATURE_TLSTUNNEL=0` removes the tunnel (about 100 KB of flash).
+
 ### Reliability improvements
 
 The SLIP↔WiFi gateway has been substantially hardened since the original WiRSa release:
@@ -761,6 +782,52 @@ when it stops: line speed and the current pace (with how many times it slowed do
 checksum and sequence drops, resends and duplicate ACKs, the size of the queue to the server, UART overflow counters,
 the largest serial backlog and the longest pause of the main loop. A few damaged frames from the Palm at 115200 are
 normal; the Palm sends them again.
+
+---
+
+## UART Passthrough (`improved`, T7-S3)
+
+The Palm talks straight to a serial peripheral (a Marauder, a GPS, another board) wired to the expansion port:
+WiRSa passes every byte both ways between the Palm line and **GPIO15 (TX) / GPIO16 (RX)**, plus GND. Both run at
+**PT Baud** (default 115200), so set it to the peripheral's rate, and set the Palm app to the same rate.
+
+### Using it
+
+1. Set **PT Baud** in WiRSaCtl (Setup) or on the console (Config → PT Bau[d], key `D`).
+2. Start **Passthrough** from WiRSaCtl (Modes) or the main menu (key `P`). WiRSaCtl's main screen shows
+   "Passthrough @ 115.2kbps".
+3. Open the peripheral's Palm app and use it as if the peripheral were plugged into the Palm. WiRSaCtl's
+   Help → Console works as a plain terminal for this.
+4. To finish: WiRSaCtl → Modes → Main Menu → Start, the **PT timeout**, `+++` on the USB console, or a reset
+   (the mode is never kept over a restart).
+
+### Watching the traffic (Dbg)
+
+Tick **Dbg** (WiRSaCtl → Setup, right of the PT Baud popup; off by default, saved with Setup's OK) and the bytes passing
+through are also written to the USB console as text, one line per run of bytes in each direction:
+
+```
+Palm> info
+Dev>  #info
+Dev>  Firmware: v1.21.1
+```
+
+`Palm>` is what the Palm sent to the peripheral, `Dev>` what the peripheral sent back. Printable characters show as they are,
+CR is dropped, LF ends the line, and any other byte shows as `<hh>` (hex). Nothing is changed on the way through; with Dbg
+off nothing is written. Use a terminal on the USB console (for example `wirsa_console.py`). Dbg shows only on the T7-S3
+firmware that sends the setting; on older firmware the box is hidden.
+
+### Notes
+
+- **PT timeout** (Config → Exit Timers / WiRSaCtl Setup → Exit Timers): back to the main menu after 1, 3, 5, 15 or
+  30 minutes with no byte either way; Off (the default) keeps it running. A peripheral that works silently for longer
+  than the timeout ends the mode: leave it Off for those.
+- Connect the peripheral with WiRSa **powered off**, then power it up: plugging it in while WiRSa is running can reset the unit.
+- WiRSaCtl's own frames (a `0x16` followed by a whole, checksummed request) are answered by WiRSa and not passed on;
+  any other byte, a lone `0x16` included, reaches the peripheral as sent.
+- While it runs the Palm's share (FTP `Palm` folder) stops, and WiRSaCtl's Find WiRSa sends its search to the
+  peripheral too.
+- Not on the old ESP32-S3 board, where GPIO16 is the Palm RX.
 
 ---
 
@@ -984,7 +1051,7 @@ started:
   the countdown.
 
 Both are in seconds, 0-255; 0 means never. Set them in **Config → Exit Timers** (key `E`), which
-also asks for the SLIP and SASD timeouts, or in WiRSaCtl (Setup → Exit Timers...).
+also asks for the SLIP, SASD and PT timeouts, or in WiRSaCtl (Setup → Exit Timers...).
 
 ### BOOT button = HotSync
 

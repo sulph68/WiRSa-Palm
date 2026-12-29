@@ -5,7 +5,7 @@
 
 // ---- HotSync Install mode ----
 // Wire-compatible (not a code port) with the embedded HotSync host client of dmitry.gr's SASD project (hotsync.c, prc.c, slk.c, frag.c). WiRSa plays the desktop cradle: it waits for a Palm's HotSync
-// WAKE, negotiates a session over the real DLP/PADP/SLP protocol, pushes every .PRC/.PDB in two folders of the selected disk (the SD card or the virtual card, per the Disk setting) to the device, and
+// WAKE, negotiates a session over the real DLP/PADP/SLP protocol, pushes every .PRC/.PDB (and .PQA from INSTALL) in two folders of the selected disk (the SD card or the virtual card, per the Disk setting) to the device, and
 // ends the sync, with no desktop computer. Use: docs/README-Palm.md. Design: apps/WiRSa-Palm.md.
 // It reuses the MODE_FILE slot (globals.h), once "File Transfer" (XMODEM/YMODEM/ZMODEM), as SASD reused MODE_PLAYBACK. File Transfer's code was unreachable and is removed; only zmCRC16Update() (now
 // main.cpp/globals.h) survives, for sasd.cpp and hotsync.cpp's slk-layer CRC.

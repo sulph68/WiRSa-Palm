@@ -52,4 +52,12 @@ extern uint8_t webPage;
 extern String ntpServer;
 bool wifiPulseValid(uint8_t mode);
 
+// UART Passthrough (passthru_mode.h): the one rate of the Palm line and the peripheral while it runs (a bauds[] index, default 115200), and the minutes with no
+// byte either way before it goes back to the main menu (0 = off, else 1, 3, 5, 15, 30). Config and WiRSaCtl Setup.
+#define PT_BAUD_DEFAULT 6
+extern uint8_t ptBaudIdx;
+extern uint8_t ptTimeoutMin;
+extern uint8_t ptDbg;   // 1 = the passthrough bytes are also shown on the USB console (WiRSaCtl Setup "Dbg")
+bool ptTimeoutValid(uint8_t minutes);
+
 #endif // SETTINGS_H

@@ -177,6 +177,7 @@
 #define MODE_BITWARDEN 17
 #define MODE_CALDAV_RELAY 18
 #define MODE_MESH 19
+#define MODE_PASSTHRU 20   // UART Passthrough (passthru_mode.h)
 
 // ---- Feature build flags ----
 // Set any to 0 (a build_flags override, or edit the default here) to leave out the feature, both its Main Menu entry and its code, at compile time. Default: everything on. Config is deliberately
@@ -205,6 +206,15 @@
 #endif
 #ifndef WIRSA_FEATURE_UTILITIES
 #define WIRSA_FEATURE_UTILITIES 1
+#endif
+// UART Passthrough (passthru_mode.cpp): the Palm line is bridged to the expansion UART (UART0 on EXP_TX_PIN/EXP_RX_PIN) for a peripheral. Only on a board with those pins: on the old ESP32-S3
+// board GPIO16 is the Palm RX and UART0 is the USB console.
+#ifndef WIRSA_FEATURE_PASSTHRU
+#ifdef EXP_TX_PIN
+#define WIRSA_FEATURE_PASSTHRU 1
+#else
+#define WIRSA_FEATURE_PASSTHRU 0
+#endif
 #endif
 
 // Palm control link (palm_ctl.cpp, spec docs/protocol/Protocol-wire.md): framed commands from WiRSaCtl on the Palm line, the menu burst guard and the exit hooks in CalDAV, BitWarden and HotSync.
@@ -324,7 +334,13 @@
 // NTP server for WiRSa's own clock (ntp_time.h), NTP_SERVER_MAX + 1 bytes; blank (a freshly grown area) = pool.ntp.org.
 #define NTP_SERVER_ADDRESS         450   // 64 bytes
 
-#define LAST_ADDRESS    513
+// UART Passthrough (settings.h): PT Baud, stored as the bauds[] index + 1 so a freshly grown byte (0) reads as the default (115200); PT timeout in minutes, 0 = off (the default).
+#define PT_BAUD_ADDRESS            514
+#define PT_TIMEOUT_ADDRESS         515
+// UART Passthrough debug: 1 = show the passthrough bytes on the USB console. 0 (a freshly grown byte) is the default: off.
+#define PT_DBG_ADDRESS             516
+
+#define LAST_ADDRESS    516
 
 // Version. VERSIONB was bumped 1 -> 2 to force the one-time defaultEEPROM() after the layout change (the later server-port/telnet removal needed no bump of its own: an older, larger layout
 // gets the same reset). Bumped 2 -> 3 for the pinPolarity removal, which shifts every later address by one byte and so needs its own reset.
@@ -376,7 +392,7 @@ extern int mainMenuCount;
 void buildMainMenu();
 extern String settingsMenuDisp[];
 extern int settingsMenuCount;
-extern int smIdxMain, smIdxWifiSetup, smIdxFtpSetup, smIdxApSetup, smIdxSlipSetup, smIdxBaud, smIdxOrientation, smIdxUsbDebug, smIdxExitTimers, smIdxFactoryReset, smIdxReboot, smIdxAbout;
+extern int smIdxMain, smIdxWifiSetup, smIdxFtpSetup, smIdxApSetup, smIdxSlipSetup, smIdxBaud, smIdxPtBaud, smIdxOrientation, smIdxUsbDebug, smIdxExitTimers, smIdxFactoryReset, smIdxReboot, smIdxAbout;
 void buildSettingsMenu();
 extern String orientationMenuDisp[];
 extern String defaultModeDisp[];

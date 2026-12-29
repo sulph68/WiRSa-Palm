@@ -133,6 +133,7 @@ struct NatTcpEntry {
 
     // Non-blocking connect() state (NAT_TCP_SYN_SENT): the raw socket fd of an attempt in progress, polled from natPollConnections each pass; -1 when none.
     int pendingSockFd;
+    bool viaTunnel;          // this connection goes through the TLS forwarder (tls_tunnel.cpp)
     unsigned long connectStartTime;
 
     // The client's latest advertised TCP window, used to size the unacknowledged data allowed in flight (natPollConnections' send gating).

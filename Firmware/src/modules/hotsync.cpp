@@ -1,4 +1,4 @@
-// HotSync Install: WiRSa plays the desktop cradle. It waits for a Palm's HotSync WAKE, negotiates a session, installs every .PRC/.PDB in two folders of the
+// HotSync Install: WiRSa plays the desktop cradle. It waits for a Palm's HotSync WAKE, negotiates a session, installs every .PRC/.PDB (and, from INSTALL, .PQA web clipping application) in two folders of the
 // selected disk (SD card or virtual card, per the Disk setting) and ends the sync. Design: apps/WiRSa-Palm.md.
 // Wire-compatible with dmitry.gr's SASD host client (slk.c SLP framing and CRC-16/XMODEM, frag.c fragmentation, hotsync.c DLP layer, prc.c); not a code port.
 // Unlike sasd.cpp this needs the real multi-fragment PADP, since resource and record payloads exceed one 524-byte fragment, and it reads PDB files too.
@@ -1349,6 +1349,8 @@ static void hsInstallWalk(bool *anyFailOut) {
     hsLog("Install from INSTALL");
     if (!hsInstallExt("/PALM/PROGRAMS/INSTALL", ".PRC", true, false, NULL, "/PALM/PROGRAMS/INSTALLED")) anyFail = true;
     if (!hsInstallExt("/PALM/PROGRAMS/INSTALL", ".PDB", true, false, NULL, "/PALM/PROGRAMS/INSTALLED")) anyFail = true;
+    // A web clipping application (.pqa) is a record database like a .pdb: hsInstallFile reads the kind from the file's header, not its name.
+    if (!hsInstallExt("/PALM/PROGRAMS/INSTALL", ".PQA", true, false, NULL, "/PALM/PROGRAMS/INSTALLED")) anyFail = true;
   }
 
   *anyFailOut = anyFail;

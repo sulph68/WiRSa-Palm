@@ -3,7 +3,7 @@
 The step-by-step user guide for the WiRSa is kept with the Palm apps it works with, so that pictures of the Palm screens sit next to it. It covers:
 
 - Using the unit in **screen mode** (OLED and buttons) and **direct serial mode** (a terminal, or the Palm).
-- First-time WiFi setup, each mode (FTP, HotSync, SASD, SLIP, BitWarden, CalDAV, Meshtastic) and **what it shows on the screen**.
+- First-time WiFi setup, each mode (FTP, HotSync, SASD, SLIP, BitWarden, CalDAV, Meshtastic, UART Passthrough) and **what it shows on the screen**.
 - **Network HotSync** through the SLIP gateway.
 - Which **card** (SD or virtual) each mode uses and how to see the free space.
 - **Screenless builds:** how modes start and return to the main menu.

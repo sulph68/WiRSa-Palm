@@ -36,8 +36,8 @@ const char kReadme[] =
   "2. On the Palm, in WiRSaCtl, tick Share Upload and/or Dnload\n"
   "   (Setup > FTP Setup). It shares while WiRSaCtl is open.\n"
   "3. Refresh this folder. It lists every database on the Palm:\n"
-  "   - download a .prc or .pdb to copy it to this computer\n"
-  "   - upload a .prc or .pdb to install it on the Palm\n"
+  "   - download a .prc or .pdb to copy it to this computer (a web clipping app is a .pdb)\n"
+  "   - upload a .prc, .pdb or .pqa to install it on the Palm\n"
   "   - delete a file to delete that database from the Palm\n"
   "4. Leave WiRSaCtl when you are done (FTP keeps running).\n"
   "\n"
@@ -147,7 +147,7 @@ String fileName(const char *raw, uint8_t res) {
 
 bool isDbName(const char *name) {
   size_t n = strlen(name);
-  return n > 4 && (!strcasecmp(name + n - 4, ".pdb") || !strcasecmp(name + n - 4, ".prc"));
+  return n > 4 && (!strcasecmp(name + n - 4, ".pdb") || !strcasecmp(name + n - 4, ".prc") || !strcasecmp(name + n - 4, ".pqa"));   // .pqa: a web clipping application, a record database sent as it is
 }
 
 size_t remember(const uint8_t *out, size_t n) {
@@ -539,7 +539,7 @@ fs::FileImplPtr palmFsOpen(const char *rest, const char *mode) {
 
   // write: an upload, sent to the Palm when the file is closed
   if (!palmShareActive()) { setErr("The Palm is not sharing"); return fs::FileImplPtr(); }
-  if (!isDbName(name)) { setErr("Only .prc and .pdb files can be put on the Palm"); return fs::FileImplPtr(); }
+  if (!isDbName(name)) { setErr("Only .prc, .pdb and .pqa files can be put on the Palm"); return fs::FileImplPtr(); }
   if (!strcmp(name, "README.md")) { setErr("Permission denied", true); return fs::FileImplPtr(); }
   if (!fetchList(false)) return fs::FileImplPtr();
   if (!(gFlags & FLAG_UPLOAD)) { setErr("Permission denied: upload is disabled on the Palm", true); return fs::FileImplPtr(); }

@@ -33,6 +33,14 @@ uint8_t slipTimeoutMin = SLIP_TIMEOUT_DEFAULT;
 uint8_t sasdTimeoutMin = SASD_TIMEOUT_DEFAULT;
 uint8_t sasdDiskMode = SASD_DISK_AUTO;
 
+uint8_t ptBaudIdx = PT_BAUD_DEFAULT;
+uint8_t ptTimeoutMin = 0;
+uint8_t ptDbg = 0;
+
+bool ptTimeoutValid(uint8_t m) {
+  return m == 0 || m == 1 || m == 3 || m == 5 || m == 15 || m == 30;
+}
+
 bool slipTimeoutValid(uint8_t m) {
   return m == 1 || m == 2 || m == 3 || m == 5;
 }
@@ -70,6 +78,9 @@ void writeSettings() {
   EEPROM.write(SLIP_TIMEOUT_ADDRESS, slipTimeoutMin);
   EEPROM.write(SASD_TIMEOUT_ADDRESS, sasdTimeoutMin);
   EEPROM.write(SASD_DISK_ADDRESS, sasdDiskMode);
+  EEPROM.write(PT_BAUD_ADDRESS, ptBaudIdx + 1);
+  EEPROM.write(PT_TIMEOUT_ADDRESS, ptTimeoutMin);
+  EEPROM.write(PT_DBG_ADDRESS, ptDbg);
 
   EEPROM.commit();
 }
@@ -122,6 +133,10 @@ void readSettings() {
   ntpServer = (EEPROM.read(NTP_SERVER_ADDRESS) == 0xFF) ? "" : getEEPROM(NTP_SERVER_ADDRESS, NTP_SERVER_MAX);
   sasdDiskMode = EEPROM.read(SASD_DISK_ADDRESS);
   if (sasdDiskMode > SASD_DISK_VIRTUAL) sasdDiskMode = SASD_DISK_AUTO;
+  { uint8_t v = EEPROM.read(PT_BAUD_ADDRESS); ptBaudIdx = (v >= 1 && v <= 7) ? v - 1 : PT_BAUD_DEFAULT; }
+  ptTimeoutMin = EEPROM.read(PT_TIMEOUT_ADDRESS);
+  if (!ptTimeoutValid(ptTimeoutMin)) ptTimeoutMin = 0;
+  ptDbg = EEPROM.read(PT_DBG_ADDRESS) == 1 ? 1 : 0;
 }
 
 void defaultEEPROM() {
@@ -157,6 +172,8 @@ void defaultEEPROM() {
   EEPROM.write(DEEP_SLEEP_ADDRESS, 0);
   EEPROM.write(WEB_PAGE_ADDRESS, 0);       // the FTP mode's web page: off
   setEEPROM("", NTP_SERVER_ADDRESS, NTP_SERVER_MAX);   // NTP server: blank = pool.ntp.org
+  EEPROM.write(PT_BAUD_ADDRESS, PT_BAUD_DEFAULT + 1);   // PT Baud: 115200
+  EEPROM.write(PT_TIMEOUT_ADDRESS, 0);                  // PT timeout: off
 
   // SLIP Gateway defaults, through the named SLIP_*_ADDRESS constants (slip_mode.h), not literal offsets: an earlier version hardcoded 800-815 and silently wrote to the wrong, now unused place when
   // those constants were renumbered. Gateway IP: 192.168.7.1

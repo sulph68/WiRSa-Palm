@@ -1,6 +1,7 @@
 // SLIP Gateway mode handler
 
 #include "slip_mode.h"
+#include "tls_tunnel.h"
 #include "mode_exit.h"
 #include "globals.h"
 #include "settings.h"   // slipTimeoutMin
@@ -236,6 +237,7 @@ void enterSlipMode() {
     slipInit(&slipCtx);
 
     natInit(&natCtx);
+    tunnelStart();
 
     natCtx.slipIP = slipModeCtx.config.slipIP;
     natCtx.clientIP = slipModeCtx.config.clientIP;
@@ -293,6 +295,7 @@ void exitSlipMode() {
 
     // shut down NAT (closes all connections)
     natShutdown(&natCtx);
+    tunnelStop();
 
     slipReset(&slipCtx);
 

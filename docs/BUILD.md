@@ -57,6 +57,7 @@ These are in `include/globals.h` unless noted. Rebuild after any change.
 |---|---|
 | `WIRSA_SCREENLESS` | `1` builds for hardware with **no OLED and no buttons**: display calls do nothing and everything is controlled from the Palm (WiRSaControl). |
 | `WIRSA_FEATURE_FTPSERVER`, `_HOTSYNC`, `_SASD`, `_SLIP`, `_BITWARDEN`, `_CALDAV`, `_MESH`, `_UTILITIES` | `0` removes that mode and its menu entry, and saves flash. |
+| `WIRSA_FEATURE_PASSTHRU` | UART Passthrough (mode `P`, PT Baud, PT Timeout, Dbg). On by default when the board defines the expansion pins (`EXP_TX_PIN`: the T7-S3), off on the generic ESP32-S3 board; `-DWIRSA_FEATURE_PASSTHRU=0` removes it from any build (no mode, no menu entry, no PT settings in the Palm control link, no flag). WiRSaCtl is one app for every build: it hides PT Baud and Dbg and refuses Passthrough when the firmware does not send them. |
 | `WIRSA_FEATURE_PALMCTL` | `0` turns off the Palm control link used by WiRSaControl. |
 | `WIRSA_FEATURE_DUAL_BAUD`, `_AUTOBAUD` | The 9600-first menu speed handling and the `SETBAUD`/`BR` speed measurement (see the user guide). |
 | `WIRSA_LED_*` and `-DWIRSA_LED_NEOPIXEL=<pin>` (build flag) | The status LED type and its brightness. |

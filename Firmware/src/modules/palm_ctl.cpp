@@ -577,6 +577,11 @@ void cfgGet() {
   w.u8(sasdTimeoutMin);      // SASD timeout, minutes (1, 2, 3, 5, 10, 15) - and this one
   w.u8(wifiPulse);           // WiFi pulse: 0 always on, 1 15 s, 2 30 s, 3 1 min, 4 never - and this one
   w.u8(webPage);             // the FTP mode's web page: 0 off, 1 on - and this one
+#if WIRSA_FEATURE_PASSTHRU   // a build without the mode (the generic ESP32-S3 board) sends no PT settings: WiRSaCtl then hides PT Baud and Dbg
+  w.u8(kWireBaud[ptBaudIdx < NUM_BAUDS ? ptBaudIdx : PT_BAUD_DEFAULT]);   // PT Baud (wire numbers, as the first byte) - and this one
+  w.u8(ptTimeoutMin);        // PT timeout, minutes (0 off, 1, 3, 5, 15, 30) - and this one
+  w.u8(ptDbg);               // PT debug: 1 = passthrough bytes shown on the USB console - and this one
+#endif
   reply((uint8_t) (CTL_CFG_GET + 0x20), gOut, w.len);
 }
 
@@ -625,6 +630,16 @@ void cfgSet(size_t len) {
     if (m <= 1 && !(m == 1 && ftpPass.length() == 0) && m != webPage) { webPage = m; webChanged = true; }
 #endif
   }
+#if WIRSA_FEATURE_PASSTHRU
+  if (r.pos + 2 <= r.len) {   // PT Baud and PT timeout - optional tail
+    uint8_t wb = r.u8();
+    uint8_t m = r.u8();
+    for (uint8_t i = 0; i < NUM_BAUDS; i++)
+      if (kWireBaud[i] == wb) ptBaudIdx = i;
+    if (ptTimeoutValid(m)) ptTimeoutMin = m;
+    if (r.pos + 1 <= r.len) ptDbg = r.u8() ? 1 : 0;   // PT debug - optional tail after the pair
+  }
+#endif
 
   logSetLevel(logLevelFromWire(usb));
   dispOrientation = orient;
@@ -1273,6 +1288,8 @@ int menuKey(char &chr) {
   return r;
 }
 
+static bool modeFrame(char mode, uint8_t type, size_t len, bool exitAllowed);
+
 bool palmCtlModeHook(char mode, bool exitAllowed, uint8_t maxRelayType) {
   // Junk filter (relay modes only): a byte that cannot start one of the mode's frames (type 1..maxRelayType, plain or with 0x80, or a key-exchange frame) is dropped here. Otherwise the mode's frame
   // reader takes it for a header and swallows what follows for up to its 3 s byte timeout (a PING sent at the wrong rate arrives as such junk, and the real PING right after would be lost).
@@ -1294,7 +1311,26 @@ bool palmCtlModeHook(char mode, bool exitAllowed, uint8_t maxRelayType) {
   uint8_t type;
   size_t len;
   bool enc;
-  if (readCtlFrame(PhysicalSerial, type, len, enc) && !enc) {
+  if (readCtlFrame(PhysicalSerial, type, len, enc) && !enc)
+    leave = modeFrame(mode, type, len, exitAllowed);
+  RelayProto::setControlLink(false);
+  return leave;
+}
+
+bool palmCtlModeFrame(char mode, uint8_t type, const uint8_t *body, size_t len, bool exitAllowed) {
+  if (len > sizeof(gBody)) return false;
+  memcpy(gBody, body, len);
+  RelayProto::setControlLink(true);
+  LOGV("PalmCtl: <- 0x%02X len=%u (mode %c)\r\n", type, (unsigned) len, mode);
+  bool leave = modeFrame(mode, type, len, exitAllowed);
+  RelayProto::setControlLink(false);
+  return leave;
+}
+
+// A control frame in a mode (body in gBody): PING, STATUS, EXIT; anything else is refused. True when EXIT was accepted.
+static bool modeFrame(char mode, uint8_t type, size_t len, bool exitAllowed) {
+  bool leave = false;
+  {
     switch (type) {
       case CTL_PING:   sendPing(gBody, len, mode); break;
       case CTL_STATUS: sendStatus(mode); break;
@@ -1321,7 +1357,6 @@ bool palmCtlModeHook(char mode, bool exitAllowed, uint8_t maxRelayType) {
         break;
     }
   }
-  RelayProto::setControlLink(false);
   return leave;
 }
 

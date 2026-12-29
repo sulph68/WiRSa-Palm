@@ -21,6 +21,9 @@ int menuKey(char &chr);
 // Palm asked to leave the mode (EXIT, accepted only if exitAllowed): the caller then exits as its BACK button does. maxRelayType (relay modes): the highest Palm->WiRSa frame type of the mode; bytes that
 // cannot start a frame are dropped first. 0 = no filter (HotSync's scanner resyncs itself).
 bool palmCtlModeHook(char mode, bool exitAllowed, uint8_t maxRelayType);
+// The same for a frame the mode has already read and checked itself (UART Passthrough, which must tell WiRSaCtl's frames from the peripheral's data): type and body, no lead byte, no checksum.
+// The reply goes out on the Palm line. True when the Palm asked to leave (EXIT, accepted only if exitAllowed).
+bool palmCtlModeFrame(char mode, uint8_t type, const uint8_t *body, size_t len, bool exitAllowed);
 
 // The rate the menu (and SLIP Gateway, which starts from it) uses now. With WIRSA_FEATURE_DUAL_BAUD: 9600 after boot, then what SPEED or the second receiver set for this power-on; else the configured
 // baud. Every place that reopens the Palm line for the menu uses this, and PING reports it.
@@ -41,6 +44,7 @@ inline int menuKey(char &chr) {
   return 0;
 }
 inline bool palmCtlModeHook(char, bool, uint8_t) { return false; }
+inline bool palmCtlModeFrame(char, uint8_t, const uint8_t *, size_t, bool) { return false; }
 inline uint32_t menuBaud() { return (uint32_t) bauds[serialSpeed]; }
 inline void menuBaudReset() {}
 inline void palmCtlPoll() {}

@@ -98,13 +98,13 @@ function api(path,opt){return fetch(O+path,opt).then(function(r){return r.json()
 function crumbs(){var c=$("crumbs"),parts=cwd.split("/").filter(Boolean),p="";c.innerHTML="";var a=document.createElement("a");a.href="#";a.textContent="/";a.onclick=function(){go("/");return false};c.appendChild(a);parts.forEach(function(s,i){p+="/"+s;var q=p,e=document.createElement("a");e.href="#";e.textContent=s+(i<parts.length-1?"/":"");e.onclick=function(){go(q);return false};c.appendChild(e)})}
 function go(d){cwd=d;showNotes(false);crumbs();load()}
 function load(keep){var root=cwd=="/";$("up").disabled=root;$("mk").disabled=root||inPalm();$("drop").style.display=root?"none":"";
-$("note").textContent=inPalm()?"Palm: only .prc and .pdb files can be uploaded; deleting a file deletes that database from the Palm. Transfers run at about 8 KB/s.":"";
+$("note").textContent=inPalm()?"Palm: only .prc, .pdb and .pqa files can be uploaded; deleting a file deletes that database from the Palm. Transfers run at about 8 KB/s.":"";
 if(!keep)say("Loading…");api("/api/ls?p="+enc(cwd)).then(function(j){if(!keep)say("");var tb=$("list");tb.innerHTML="";
 if(cwd!="/"){var tr=document.createElement("tr");tr.innerHTML='<td class="name"><a class="dir" href="#">..</a></td><td class="size"></td><td class="act"></td>';tr.querySelector("a").onclick=function(){go(cwd.slice(0,cwd.lastIndexOf("/"))||"/");return false};tb.appendChild(tr)}
 j.files.sort(function(a,b){return(b.dir-a.dir)||a.name.localeCompare(b.name)}).forEach(function(f){var tr=document.createElement("tr"),p=join(cwd,f.name);
 var td=document.createElement("td");td.className="name";var a=document.createElement("a");a.textContent=f.name+(f.dir?"/":"");
 if(f.dir){a.className="dir";a.href="#";a.onclick=function(){go(p);return false}}else{a.href=O+"/api/get?p="+enc(p);a.onclick=function(){dl(p,f.name);return false}}
-td.appendChild(a);tr.appendChild(td);var ts=document.createElement("td");ts.className="size";ts.textContent=size(f.size,f.dir)+(inPalm()&&!f.dir&&f.name.match(/\.(pdb|prc)$/i)?"":"");tr.appendChild(ts);
+td.appendChild(a);tr.appendChild(td);var ts=document.createElement("td");ts.className="size";ts.textContent=size(f.size,f.dir)+(inPalm()&&!f.dir&&f.name.match(/\.(pdb|prc|pqa)$/i)?"":"");tr.appendChild(ts);
 var ta=document.createElement("td");ta.className="act";if(!f.dir){var dl=document.createElement("a");dl.textContent="Download";dl.href=O+"/api/get?p="+enc(p);dl.onclick=function(){dl2(p,f.name);return false};ta.appendChild(dl)}
 if(cwd!="/"){var rm=document.createElement("button");rm.textContent="Delete";rm.onclick=function(){del(p,f,rm)};ta.appendChild(rm)}
 tr.appendChild(ta);tb.appendChild(tr)});

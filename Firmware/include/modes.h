@@ -15,7 +15,7 @@ namespace Modes {
 // SPEED) are palm_ctl.cpp's.
 enum : uint16_t {
   FLAG_FTP = 0x0002, FLAG_HOTSYNC = 0x0004, FLAG_SASD = 0x0008, FLAG_SLIP = 0x0010,
-  FLAG_BITWARDEN = 0x0020, FLAG_CALDAV = 0x0040, FLAG_MESH = 0x0100,
+  FLAG_BITWARDEN = 0x0020, FLAG_CALDAV = 0x0040, FLAG_MESH = 0x0100, FLAG_PASSTHRU = 0x2000,
 };
 
 struct Info {

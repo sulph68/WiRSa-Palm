@@ -12,6 +12,7 @@
 #include "bitwarden_relay.h"
 #include "caldav_relay.h"
 #include "mesh_relay.h"
+#include "passthru_mode.h"
 
 namespace Modes {
 
@@ -51,6 +52,11 @@ namespace Modes {
 #else
 #define IF_MESH(x) nullptr
 #endif
+#if WIRSA_FEATURE_PASSTHRU
+#define IF_PASSTHRU(x) x
+#else
+#define IF_PASSTHRU(x) nullptr
+#endif
 #if WIRSA_FEATURE_UTILITIES
 #define IF_UTILITIES(x) x
 #else
@@ -79,6 +85,7 @@ const Info kModes[] = {
   // 'A' not 'C'/'D': both are taken (Config, SASD); the label's "[A]" shows it, as "SAS[D] SDCard" does for its letter.
   { MODE_CALDAV_RELAY, 'A', "C[A]lDAV Relay",   FLAG_CALDAV, WIRSA_FEATURE_CALDAV,   true,  true,  false, true,  IF_CALDAV(caldavRelayLoop), IF_CALDAV(enterCalDavRelayMode) },
   { MODE_MESH,        'T', "Mesh[T]astic",      FLAG_MESH,    WIRSA_FEATURE_MESH,      true,  false, false, true,  IF_MESH(meshRelayLoop), IF_MESH(enterMeshRelayMode) },
+  { MODE_PASSTHRU,    'P', "[P]assthrough",     FLAG_PASSTHRU, WIRSA_FEATURE_PASSTHRU,  true,  false, false, false, IF_PASSTHRU(passthruLoop), IF_PASSTHRU(enterPassthruMode) },
   { MODE_DIAGNOSTICS, 'U', "Utilities",         0,                         WIRSA_FEATURE_UTILITIES, false, false, false, false, IF_UTILITIES(diagnosticsLoop), IF_UTILITIES(startUtilities) },
   { MODE_SETTINGS,    'C', "Config",            0,                         true,                    false, false, false, false, settingsLoop,            startConfig },   // always built, never gated
   { MODE_SETBAUD,     0,   nullptr,             0,                         true,                    false, false, false, false, baudLoop,                nullptr },

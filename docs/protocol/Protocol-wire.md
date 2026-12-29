@@ -420,7 +420,7 @@ Names: the firmware calls the four longer ones `CTL_SECRETS`, `CTL_ENTER`, `CTL_
 
 | Type | Name | Request body | Reply body | What it does |
 |---|---|---|---|---|
-| `0x40` | PING | `nonce u32` | `nonce u32, proto u8 (1), firmware str, flags u16, mode u8, menuBaud u32` | Is WiRSa there; which mode (`'M'` for the main menu, else the mode's letter); where the menu listens. `flags`: 0x0001 screenless, 0x0002 FTP, 0x0004 HotSync, 0x0008 SASD, 0x0010 SLIP, 0x0020 BitWarden, 0x0040 CalDAV, 0x0080 SPEED supported, 0x0100 Mesh (the modes that are built), 0x0200 SHARE (`FTP` takes op 2 and 3, 12.1), 0x0400 the FTP mode's web page is built, 0x0800 TIME (`SYSINFO` takes op 1, 12.2), 0x1000 WiFi power (`WIFI_SCAN` takes op 1 and 2) |
+| `0x40` | PING | `nonce u32` | `nonce u32, proto u8 (1), firmware str, flags u16, mode u8, menuBaud u32` | Is WiRSa there; which mode (`'M'` for the main menu, else the mode's letter); where the menu listens. `flags`: 0x0001 screenless, 0x0002 FTP, 0x0004 HotSync, 0x0008 SASD, 0x0010 SLIP, 0x0020 BitWarden, 0x0040 CalDAV, 0x0080 SPEED supported, 0x0100 Mesh (the modes that are built), 0x0200 SHARE (`FTP` takes op 2 and 3, 12.1), 0x0400 the FTP mode's web page is built, 0x0800 TIME (`SYSINFO` takes op 1, 12.2), 0x1000 WiFi power (`WIFI_SCAN` takes op 1 and 2), 0x2000 UART Passthrough (mode `P`, 12.3) |
 | `0x41` | STATUS | - | `mode u8, wifi u8, ssid str, rssi i8, ip str, sd u8, ftp u8, ftpClients u8 (always 0), uptime u32 (s), batteryPresent u8, batteryMv u16, batteryPercent u8, sdText str, sasdDisk u8, web u8, share u8` | `wifi`: 0 not set up, 1 connecting, 2 connected, 3 gave up, 4 turned off (`WIFI_SCAN` op 1). `sd`: 0 unknown, 1 present, 2 none, 3 the virtual card is the SASD disk. The fields after `uptime` were appended later; `utc u32` / `ntpAge u32` (after `share`): WiRSa's clock (UTC seconds since 1970, 0 = not synced) and the seconds since its last NTP sync (`0xFFFFFFFF` = never); `web` 1 = the FTP mode's web page runs, `share` 1 = a Palm shares (WiRSaCtl's Palm share) |
 | `0x42` | WIFI_SCAN | `op u8` (optional: none or 0 scan, 1 WiFi off, 2 WiFi on) | scan: `n u8 (16 at most), n x (ssid str, rssi i8, open u8)`; op 1 and 2: `ok u8` | Lists the WiFi networks; takes a few seconds. Op 1 stops the FTP server (and a Palm's share), turns the radio off and stops reconnecting; op 2 turns it back on and reconnects (nothing if it is on). Off is not saved: WiRSa starts with WiFi on after any restart or deep-sleep wake, and a connect from WiRSa's own WiFi Setup or Retry WiFi turns it on too. Flag 0x1000; an older firmware ignores the op and scans |
 | `0x43` | WIFI_SET | **encrypted** `ssid str, password str` | **encrypted** `ok u8` | Tests the network and saves it if it connects (SSID 1-32 bytes, password up to 63) |
@@ -428,7 +428,7 @@ Names: the firmware calls the four longer ones `CTL_SECRETS`, `CTL_ENTER`, `CTL_
 | `0x45` | CFG_SET | see below | `ok u8` | Writes them in one frame; a changed baud applies after the reply |
 | `0x46` | SECRETS_SET | **encrypted** `ftpPassword str, apPassword str` | **encrypted** `ok u8` | Sets the FTP and access-point passwords (empty = unchanged) |
 | `0x47` | FTP | `op u8` (0 stop, 1 start; 2 SHARE, 3 UNSHARE: 12.1) | `ok u8` (op 2: `ok u8, job u8, seq u16, ...`, 12.1) | Starts or stops the FTP server; op 2 and 3 are PalmShare's share session. Start while WiFi is turned off: ERR 1 "WiFi is off" |
-| `0x48` | ENTER_MODE | `letter u8` (a flags byte after it is ignored) | `ok u8` | Starts a mode by its letter: `H` HotSync, `D` SASD, `S` SLIP, `B` BitWarden, `A` CalDAV, `T` Mesh. ERR for no WiFi, no SD card, not built, not a mode. The mode then leaves on the Exit Timers |
+| `0x48` | ENTER_MODE | `letter u8` (a flags byte after it is ignored) | `ok u8` | Starts a mode by its letter: `H` HotSync, `D` SASD, `S` SLIP, `B` BitWarden, `A` CalDAV, `T` Mesh, `P` UART Passthrough (12.3). ERR for no WiFi, no SD card, not built, not a mode. The mode then leaves on the Exit Timers |
 | `0x49` | EXIT_MODE | `"EXIT"` | `ok u8` | Leaves the running mode (7). At the main menu it only answers |
 | `0x4A` | REBOOT | - | `ok u8` | Replies, then restarts |
 | `0x4B` | FACTORY_RESET | `"RESET"` (5 bytes) | `ok u8` | Replies, resets all settings, restarts |
@@ -449,11 +449,11 @@ Notes (`palm_ctl.cpp`):
 - **Passwords** are never returned: `CFG_GET` has only the two `passSet` bits.
 
 `CFG_GET` reply: `baud u8, logLevel u8, orientation u8, ftpUser str, apSsid str, slipIp[4], clientIp[4], subnet[4], dns[4], passSet u8`, then, appended later (an app stops reading where its shape ends):
-`unusedExitSec u8, afterExitSec u8, slipTimeoutMin u8, sasdDisk u8, deepSleepMin u8, sasdTimeoutMin u8, wifiPulse u8, webPage u8`. `baud` is the Palm link's rate number: 4 = 9600, 9 = 14400, 5 = 19200, 10 = 28800, 6 = 38400, 7 = 57600, 8 = 115200
+`unusedExitSec u8, afterExitSec u8, slipTimeoutMin u8, sasdDisk u8, deepSleepMin u8, sasdTimeoutMin u8, wifiPulse u8, webPage u8, ptBaud u8, ptTimeoutMin u8, ptDbg u8`. `baud` and `ptBaud` is the Palm link's rate number: 4 = 9600, 9 = 14400, 5 = 19200, 10 = 28800, 6 = 38400, 7 = 57600, 8 = 115200
 (a request with 0-3 becomes 9600). `logLevel`: 0 off, 1 info, 2 warn, 3 verbose. `orientation`: 0 normal, 1 flipped. `passSet`: bit 0 FTP password set, bit 1 AP password set.
 
 `CFG_SET` request: `baud u8, logLevel u8, orientation u8, ftpUser str, apSsid str`, 16 IP bytes (the same four addresses; `passSet` is not sent), then the same appended tail, each field present only if the body goes on.
-Valid values: `slipTimeoutMin` 1, 2, 3 or 5; `sasdDisk` 0 auto, 1 SD card, 2 virtual card; `deepSleepMin` 0, 1, 3, 5 or 15; `sasdTimeoutMin` 1, 2, 3, 5, 10 or 15; `wifiPulse` 0 always on, 1 every 15 s, 2 every 30 s, 3 every minute, 4 never (the blue LED, `README-Palm.md` "Status LED"); `webPage` 0 off, 1 on (the FTP mode's web page; 1 is ignored while no FTP password is set, since the page's login is the FTP login) (an invalid value is ignored). A body shorter than the fixed part gets ERR bad request.
+Valid values: `slipTimeoutMin` 1, 2, 3 or 5; `sasdDisk` 0 auto, 1 SD card, 2 virtual card; `deepSleepMin` 0, 1, 3, 5 or 15; `sasdTimeoutMin` 1, 2, 3, 5, 10 or 15; `wifiPulse` 0 always on, 1 every 15 s, 2 every 30 s, 3 every minute, 4 never (the blue LED, `README-Palm.md` "Status LED"); `webPage` 0 off, 1 on (the FTP mode's web page; 1 is ignored while no FTP password is set, since the page's login is the FTP login); `ptBaud` a rate number as `baud`; `ptTimeoutMin` 0 off, 1, 3, 5, 15 or 30 (`ptBaud` and `ptTimeoutMin` come as a pair); `ptDbg` 0 or 1, after the pair (1 shows the passthrough bytes on the USB console as text, `Palm>` and `Dev>` lines; the WiRSaCtl Setup "Dbg" box) (an invalid value is ignored). A body shorter than the fixed part gets ERR bad request.
 
 ### 12.1 PalmShare: the share session on `FTP`
 
@@ -486,7 +486,7 @@ the lease ran out starts a new session: an outstanding job of an old one is forg
 | 4 DEL | `name str, isRes u8` | `result 4` |
 | any | - | `result 0xFF, code u8, text str`: the job failed. Codes 1 not found, 2 in use or in ROM, 3 no memory, 4 bad file, 5 cancelled, 6 permission denied |
 
-`name` is the database name (Palm Latin, as every `str`); `size` is the exact size of its `.pdb`/`.prc` file. The largest bodies are 971
+`name` is the database name (Palm Latin, as every `str`); `size` is the exact size of its `.pdb`/`.prc` file (an upload may also be named `.pqa`: the same bytes as a `.pdb`, a web clipping application). The largest bodies are 971
 bytes (a GET result, a PUT reply), under the control link's 1024.
 
 ### 12.2 TIME: WiRSa's NTP clock (`SYSINFO` op 1)
@@ -503,6 +503,18 @@ no answer, the clock stays as it is. WiRSaCtl (its `Time.c`) sets the Palm's clo
 - `ERR` 1 no WiFi; `ERR` 6 a short body.
 - The Palm converts UTC with its own time zone and daylight saving; past 2031 it rebases the year as EraNTP does (and publishes the
   real date to X-Y2K35 when it is active).
+
+
+### 12.3 UART Passthrough (mode `P`)
+
+The Palm line is joined to the expansion UART (UART0, GPIO15 TX / GPIO16 RX, T7-S3 only; flag 0x2000) for a peripheral, both at `ptBaud` (`CFG_GET`/`CFG_SET`). Files: `passthru_mode.cpp`.
+
+- **Start.** `ENTER_MODE` `P` from the main menu: the `ok` goes out at the menu rate, then both lines move to `ptBaud`. WiRSaCtl reads `ptBaud` (`CFG_GET`) before it asks, and talks at that rate while the mode runs.
+- **Control frames.** A `0x16` from the Palm is held back from the peripheral until it is known: a whole frame (type `0x40`-`0x4F`, body up to 64 bytes, good checksum, no gap over 100 ms) is answered and not passed on (PING, STATUS, EXIT; ENTER `P` answers `ok`; anything else ERR 5);
+  anything else, a lone `0x16` included, goes to the peripheral as it came. The peripheral's bytes wait while a frame is half in, so a reply is never mixed with them. PING reports mode `P` and `menuBaud` = the menu's rate, where the line goes after the mode.
+- **Leaving**, as the other modes: `EXIT_MODE` (WiRSaCtl Main Menu; the `ok` goes out at `ptBaud`, then the line goes back to `menuBaud`), `ptTimeoutMin` with no byte either way (control frames do not count), `+++` on the USB console, a reset (the mode is never saved).
+  The expansion pins are released (inputs) on the way out.
+- **Dbg.** `ptDbg` (`CFG_GET`/`CFG_SET`, one byte after `ptTimeoutMin`; 0 off, the default; stored in EEPROM 516): while it is 1, each byte moved either way is also written to the USB console as text, a `Palm> ` or `Dev>  ` line per run of bytes in one direction (printable as is, CR dropped, LF ends the line, any other byte `<hh>`). It never changes what is passed on; the bytes of a WiRSaCtl control frame, which are not passed on, are not shown. A body without the byte leaves it as it was. A build without the mode (`WIRSA_FEATURE_PASSTHRU` 0) sends neither `ptBaud`, `ptTimeoutMin` nor `ptDbg`, ignores them in `CFG_SET`, and leaves flag 0x2000 out of PING; a client takes the missing flag and tail as "no Passthrough".
 
 ## 13. Writing a client, and writing a relay
 
@@ -551,6 +563,35 @@ the two ends must agree on it.
 5. Add the protocol to `check_wire.py` and run it; it must pass for both sides.
 6. Build all combinations of the feature flags (a relay is behind its own flag), then test on the hardware.
 
+## 15. Web Clipping tunnel (SLIP, port 5002)
+
+Not a Palm serial frame: this is the TCP/TLS leg between WiRSa's SLIP gateway and a Web Clipping proxy (`palm-proxy.py`). The Palm speaks plain CTP over SLIP; WiRSa carries it on.
+
+### 15.1 The hairpin and the preamble
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `TUN_PALM_PORT` | 5002 | A SYN from the Palm to any address but WiRSa's own on this port is taken over. |
+| `TUN_LOCAL_PORT` | 15002 | The NAT connects the Palm's connection to this loopback listener. |
+| `TUN_MAX_SESSIONS` | 4 | Concurrent forwarder sessions; one more is refused. |
+
+The first 6 bytes the forwarder reads are a preamble pushed by the NAT: the Palm's intended IPv4 address (4 bytes) and port (u16), big endian. The forwarder connects to that address, in TLS 1.2 (mbedTLS, PSRAM allocator).
+
+### 15.2 The exchange inside TLS (`tunnel/wire.py`)
+
+| Dir | Bytes |
+|---|---|
+| C to S | `WRS1`, u16 n, current SPKI (DER), u16 m, next SPKI (DER; m = 0: none) |
+| S to C | nonce, 32 bytes |
+| C to S | u16 n, ECDSA-SHA256 signature by the current key over `WRS1auth` + nonce + next SPKI |
+| S to C | status u8: 0 ok, 1 refused (not admitted), 2 too many requests |
+
+After status 0 the stream is CTP (the request bytes WiRSa already read are sent first). On success WiRSa replaces its key by the next one; the proxy keeps the old and the next key until the next is used, so a lost status byte costs nothing. A proxy with `--admit window` accepts an unknown current key only while its pairing window is open (3 minutes by default, opened by `palm-proxy.py pair`, or at start); `list` never; `open` always.
+
+### 15.3 Pages WiRSa answers itself
+
+`http://wirsa.trust/y` (trust), `/n` (cancel), `/r` (replace: ask again), `/ry` (confirm), `/rn`: handled by WiRSa and never forwarded. The pages are CML built in `tls_tunnel.cpp`, byte for byte as `lib/cml.py` builds them.
+
 ## 14. Where each fact comes from
 
 | Section | Read from |
@@ -563,5 +604,6 @@ the two ends must agree on it.
 | 10 | `caldav_sync.cpp`, `caldav_relay.cpp`, `caldav_google.cpp`; Palm `apps/caldav_sync/SyncEngine.c`, `Serial.h` |
 | 11 | `bitwarden_sync.cpp`, `bitwarden_vault.cpp`, `bitwarden_login.cpp`, `bitwarden_queue.cpp` |
 | 12 | `palm_ctl.cpp`, `network.cpp wifiStateCode`, `modes.h`, `settings.cpp` |
+| 15 | `tls_tunnel.h`, `tls_tunnel.cpp` (`session`, `wire`), `slip_nat_tcp.cpp`; proxy `tunnel/wire.py`, `tunnel/tlsfront.py` |
 
-`Firmware/tools/check_wire.py [palm apps dir]` compares the type numbers and names in the frame tables of sections 9 to 12 with the firmware headers and the Palm sources and fails on any difference. Run it whenever a frame changes.
+`Firmware/tools/check_wire.py [palm apps dir]` compares the type numbers and names in the frame tables of sections 9 to 12 with the firmware headers and the Palm sources, and the tunnel constants of section 15 with `tls_tunnel.h` and the proxy's `wire.py`, and fails on any difference. Run it whenever a frame changes.

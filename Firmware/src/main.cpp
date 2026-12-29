@@ -155,21 +155,21 @@ byte serialSpeed;
 // Feature build flags (globals.h) turn menu items and their code on or off at compile time. A disabled item cannot leave a gap (every later item's position, and every menuSel== comparison
 // in mainLoop()/settingsLoop() that uses it, must shift down). So fixed-size arrays, a runtime COUNT and named runtime INDEX variables (buildMainMenu()/buildSettingsMenu(), called once from setup())
 // replace the static initializers, and the dispatch code compares against the index, not a literal.
-String mainMenuDisp[10];
+String mainMenuDisp[11];
 int mainMenuCount = 0;
 
 void buildMainMenu() {
   // The entries are the table's built rows with a label, in row order (modes.h); the last one is Config, always built.
-  const char *labels[10];
-  mainMenuCount = Modes::menuEntries(labels, 10);
+  const char *labels[11];
+  mainMenuCount = Modes::menuEntries(labels, 11);
   for (int i = 0; i < mainMenuCount; i++) mainMenuDisp[i] = labels[i];
 }
 
 // "FTP Setup" would auto-bracket to the same "[F]..." hint as "Factory Reset", and "AP Setup" to the same "[A]..." as "About", but the real keys are 'T' and 'P' (settingsLoop()), so both carry
 // an explicit inline "[X]" (as mainMenuDisp's "SAS[D] SDCard") instead of showMenu()'s auto-bracket-first-letter fallback.
-String settingsMenuDisp[12];
+String settingsMenuDisp[13];
 int settingsMenuCount = 0;
-int smIdxMain = -1, smIdxWifiSetup = -1, smIdxFtpSetup = -1, smIdxApSetup = -1, smIdxSlipSetup = -1, smIdxBaud = -1, smIdxOrientation = -1, smIdxUsbDebug = -1, smIdxExitTimers = -1, smIdxFactoryReset = -1, smIdxReboot = -1, smIdxAbout = -1;
+int smIdxMain = -1, smIdxWifiSetup = -1, smIdxFtpSetup = -1, smIdxApSetup = -1, smIdxSlipSetup = -1, smIdxBaud = -1, smIdxPtBaud = -1, smIdxOrientation = -1, smIdxUsbDebug = -1, smIdxExitTimers = -1, smIdxFactoryReset = -1, smIdxReboot = -1, smIdxAbout = -1;
 
 void buildSettingsMenu() {
   settingsMenuCount = 0;
@@ -186,6 +186,9 @@ void buildSettingsMenu() {
   smIdxBaud = settingsMenuCount; settingsMenuDisp[settingsMenuCount++] = "Baud Rate (Max)";
 #else
   smIdxBaud = settingsMenuCount; settingsMenuDisp[settingsMenuCount++] = "Baud Rate";
+#endif
+#if WIRSA_FEATURE_PASSTHRU
+  smIdxPtBaud = settingsMenuCount; settingsMenuDisp[settingsMenuCount++] = "PT Bau[d]";
 #endif
   smIdxOrientation = settingsMenuCount; settingsMenuDisp[settingsMenuCount++] = "Orientation";
   smIdxUsbDebug = settingsMenuCount; settingsMenuDisp[settingsMenuCount++] = "USB Debug";
@@ -379,8 +382,14 @@ void setup() {
 }
 
 // Arduino main loop
+#ifdef WIRSA_TLS_SPIKE
+void tlsSpikePoll();
+#endif
 void loop()
 {
+#ifdef WIRSA_TLS_SPIKE
+  tlsSpikePoll();
+#endif
 #if WIRSA_FEATURE_FTPSERVER
   // The FTP server pump runs every pass whatever menuMode is, so it keeps accepting connections and moving data in HotSync, SASD, SLIP Gateway or any mode (the non-blocking socket idiom of slip_nat.cpp; no FreeRTOS tasks here).
   ftpServerPump();

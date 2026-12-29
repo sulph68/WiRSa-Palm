@@ -1,5 +1,6 @@
 // slip_nat_tcp.cpp - TCP: the Palm's packets, the sockets to the world, the segments back. Part of the SLIP NAT; include/slip_nat_internal.h says how the files divide the work.
 #include "slip_nat_internal.h"
+#include "tls_tunnel.h"
 
 // ---- big buffers in PSRAM ----
 // What is large and touched only from the loop task lives in PSRAM: the queue of what the Palm sent towards the server and the read-ahead of what the server sent. The serial
@@ -234,8 +235,13 @@ void natProcessTcp(NatContext* ctx, uint8_t* packet, uint16_t length,
                             dstIP[0], dstIP[1], dstIP[2], dstIP[3], dstPort);
             }
 
+            // Every connection to the Clipper's proxy port goes through the TLS forwarder (tls_tunnel.cpp): loopback, and a 6-byte preamble with the real destination follows.
+            uint16_t connectPort = dstPort;
+            entry->viaTunnel = !isSelf && tunnelWants(dstPort);
+            if (entry->viaTunnel) { connectIP = IPAddress(127, 0, 0, 1); connectPort = TUN_LOCAL_PORT; }
+
             NAT_DEBUG_F("NAT: TCP connecting (async) to %d.%d.%d.%d:%d",
-                        connectIP[0], connectIP[1], connectIP[2], connectIP[3], dstPort);
+                        connectIP[0], connectIP[1], connectIP[2], connectIP[3], connectPort);
 
             int sockfd = socket(AF_INET, SOCK_STREAM, 0);
             if (sockfd < 0) {
@@ -249,7 +255,7 @@ void natProcessTcp(NatContext* ctx, uint8_t* packet, uint16_t length,
             struct sockaddr_in addr = {};
             addr.sin_family = AF_INET;
             addr.sin_addr.s_addr = (uint32_t)connectIP;
-            addr.sin_port = htons(dstPort);
+            addr.sin_port = htons(connectPort);
 
             int res = connect(sockfd, (struct sockaddr*)&addr, sizeof(addr));
             if (res < 0 && errno != EINPROGRESS) {
@@ -513,6 +519,10 @@ void natPollPendingConnect(NatContext* ctx, NatTcpEntry* entry, int idx) {
     entry->txq = natBigAlloc(NAT_TCP_TXQ_SIZE);
     entry->txqSize = entry->txq ? NAT_TCP_TXQ_SIZE : 0;
     entry->txqHead = entry->txqLen = 0;
+    if (entry->viaTunnel && entry->txq) {       // preamble for the forwarder: the destination the Palm asked for
+        uint8_t pre[6] = { entry->dstIP[0], entry->dstIP[1], entry->dstIP[2], entry->dstIP[3], (uint8_t) (entry->dstPort >> 8), (uint8_t) entry->dstPort };
+        natTxqPush(entry, pre, 6);
+    }
 
     entry->state = NAT_TCP_ESTABLISHED;
     ctx->packetsToInternet++;
@@ -733,6 +743,7 @@ int natPollConnections(NatContext* ctx) {
                     remoteIP[0], remoteIP[1], remoteIP[2], remoteIP[3],
                     remotePort, len, i);
 
+        if (entry->dstPort == 53) tunnelLearnDns(buf, len);
         natSendUdpToClient(ctx, entry, buf, len);
         packetsSent++;
 
